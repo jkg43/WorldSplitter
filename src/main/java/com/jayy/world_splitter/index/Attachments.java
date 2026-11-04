@@ -1,7 +1,8 @@
-package com.jayy.world_splitter;
+package com.jayy.world_splitter.index;
 
 import java.util.function.Supplier;
 
+import com.jayy.world_splitter.WorldSplitter;
 import com.jayy.world_splitter.section.ChunkData;
 import com.jayy.world_splitter.section.SectionData;
 import com.mojang.serialization.Codec;

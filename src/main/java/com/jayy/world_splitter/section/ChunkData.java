@@ -51,7 +51,7 @@ public class ChunkData
             {
                 LevelChunkSection section = chunk.getSection(i);
                 SectionPos sectionPos = SectionPos.of(chunkPos,chunk.getSectionYFromSectionIndex(i));
-                sections[i] = new SectionData(level,section,sectionPos,section.hasOnlyAir());
+                sections[i] = new SectionData(level,chunk,section,sectionPos,section.hasOnlyAir());
             }
         }
         else
@@ -75,7 +75,7 @@ public class ChunkData
                 SectionPos sectionPos = SectionPos.of(chunkPos,chunk.getSectionYFromSectionIndex(chunkSectionIndex));
 
                 SectionData oldClusters = sections[chunkSectionIndex];
-                SectionData newClusters = new SectionData(level,section,sectionPos,section.hasOnlyAir());
+                SectionData newClusters = new SectionData(level,chunk,section,sectionPos,section.hasOnlyAir());
 
                 sections[chunkSectionIndex] = newClusters;
                 return oldClusters;

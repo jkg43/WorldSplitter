@@ -1,5 +1,8 @@
 package com.jayy.world_splitter;
 
+import com.jayy.world_splitter.index.Attachments;
+import com.jayy.world_splitter.index.Items;
+
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -14,8 +17,9 @@ public class WorldSplitter
     {
         Attachments.ATTACHMENT_TYPES.register(modEventBus);
 
+        Items.ITEMS_REGISTER.register(modEventBus);
+
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
     }
 
-    
 }

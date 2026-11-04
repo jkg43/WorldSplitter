@@ -3,11 +3,13 @@ package com.jayy.world_splitter.section;
 import java.util.Optional;
 import java.util.stream.LongStream;
 
+import com.jayy.world_splitter.index.Attachments;
 import com.jayy.world_splitter.section.ChunkSectionBitDataCache.SectionBitData;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import it.unimi.dsi.fastutil.ints.Int2ByteOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ByteMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.IdMapper;
@@ -19,6 +21,7 @@ import net.minecraft.util.BitStorage;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
@@ -155,11 +158,18 @@ public class SectionData
 
 
 
-    public SectionData(ServerLevel level, LevelChunkSection chunkSection, SectionPos sectionPos, boolean hasOnlyAir)
+    public SectionData(ServerLevel level,ChunkAccess chunk, LevelChunkSection chunkSection, SectionPos sectionPos, boolean hasOnlyAir)
     {
         SectionBitData sectionBitData = hasOnlyAir ? null : ChunkSectionBitDataCache.getSectionBitData(level,chunkSection,sectionPos);
         computeInitialData(level, sectionBitData, hasOnlyAir);
-        compute(sectionBitData);
+        if (chunk.hasData(Attachments.SPLIT_MAP_ATTACHMENT.get()))
+        {
+            compute(sectionBitData,chunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get()),sectionPos.origin());
+        }
+        else
+        {
+            compute(sectionBitData,null,sectionPos.origin());
+        }
     }
     public SectionData(long[] data, long[] negXBorderData, long[] negYBorderData, long[] negZBorderData, long[] staticBlocks)
     {
@@ -169,9 +179,8 @@ public class SectionData
         this.negZBorderData = negZBorderData;
         this.staticBlocks = staticBlocks;
     }
-    /**
-     * Cannot be called on a worker thread, needs level access
-     */
+
+
     public void computeInitialData(ServerLevel level, SectionBitData sectionBitData, boolean hasOnlyAir)
     {
         if (hasOnlyAir)
@@ -229,20 +238,20 @@ public class SectionData
         this.staticBlocks = newSection.getStaticBlocks();
     }
 
-    private void compute(SectionBitData sectionBitData)
+    private void compute(SectionBitData sectionBitData,Long2ByteMap splitMap,Vec3i sectionOrigin)
     {
         if (hasOnlyAir())
         {
             return;
         }
 
-        computeInitialConnectivity(sectionBitData);
+        computeInitialConnectivity(sectionBitData,splitMap,sectionOrigin);
         connectClusterInternals();
 
         negCon = null; // get rid of working array
     }
 
-    private void computeInitialConnectivity(SectionBitData sectionBitData)
+    private void computeInitialConnectivity(SectionBitData sectionBitData,Long2ByteMap splitMap,Vec3i sectionOrigin)
     {
         int x = 0;
         int y = 0;
@@ -259,6 +268,18 @@ public class SectionData
                 case LINEAR_OR_HASH -> shapes[storage.get(index)];
                 case GLOBAL -> globalPaletteShapeMap.get(storage.get(index));
             };
+
+            int worldx = sectionOrigin.getX() + x;
+            int worldy = sectionOrigin.getY() + y;
+            int worldz = sectionOrigin.getZ() + z;
+            long blockPos = BlockPos.asLong(worldx, worldy, worldz);
+            
+            // bit 0 might be set as leftover from removing a split, so clear that just in case
+            // that shouldn't ever happen but just playing it safe
+            // if (splitMap != null)
+            // {
+            //     shape &= ((~splitMap.getOrDefault(blockPos, (byte)0)) & 1);
+            // }
 
             long blockMask = 1L << blockIndex;
             int clusterOffset = clusterIndex * LONGS_PER_CLUSTER;

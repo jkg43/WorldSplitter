@@ -1,8 +1,8 @@
 package com.jayy.world_splitter.section;
 
 import com.jayy.world_splitter.Config;
+import com.jayy.world_splitter.index.Attachments;
 import com.jayy.world_splitter.propagator.BFSPropagator;
-import com.jayy.world_splitter.Attachments;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
@@ -156,7 +156,7 @@ public class SectionManager
 
                         LevelChunkSection section = chunk.getSection(sectionIndex);
 
-                        SectionData newSectionClusters = new SectionData(level,section,sectionPos,section.hasOnlyAir());
+                        SectionData newSectionClusters = new SectionData(level,chunk,section,sectionPos,section.hasOnlyAir());
 
                         sections.add(Pair.of(sectionIndex,newSectionClusters));
                     }

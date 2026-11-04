@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import org.apache.commons.lang3.mutable.MutableDouble;
 import org.joml.Vector3i;
 import org.slf4j.Logger;
 
@@ -20,7 +21,10 @@ import com.jayy.world_splitter.section.SectionData;
 import com.mojang.logging.LogUtils;
 
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
+import dev.ryanhcode.sable.api.command.SableCommandHelper;
+import dev.ryanhcode.sable.companion.SableCompanion;
 import dev.ryanhcode.sable.companion.math.BoundingBox3i;
+import dev.ryanhcode.sable.physics.config.block_properties.PhysicsBlockPropertyHelper;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
@@ -369,10 +373,11 @@ public class BFSPropagator
         MutableBlockPos maxPos = new MutableBlockPos(Integer.MIN_VALUE,Integer.MIN_VALUE,Integer.MIN_VALUE);
         List<BlockPos> blocks = new ArrayList<>(frontier.numBlocks());
 
-        
+        MutableDouble totalMass = new MutableDouble(0.0);
+
         propagator.forEachFrontierBlockAndChunk(frontier,
             (blockPos,chunk) -> {
-                // prevent assembling something with all air or liquid
+                // prevent assembling something with all air or liquid, or something with no mass
                 // shouldn't have to check this but was getting issues where empty sublevels
                 //   tried to assemble, so just adding a check here
                 BlockState block = chunk.getBlockState(blockPos);
@@ -382,7 +387,8 @@ public class BFSPropagator
                         blockPos.getX(),blockPos.getY(),blockPos.getZ());
                     return;
                 }
-                
+                totalMass.add(PhysicsBlockPropertyHelper.getMass(level,blockPos,block));
+
                 blocks.add(blockPos);
                 if (blockPos.getX() < minPos.getX()) { minPos.setX(blockPos.getX()); }
                 if (blockPos.getY() < minPos.getY()) { minPos.setY(blockPos.getY()); }
@@ -396,6 +402,11 @@ public class BFSPropagator
         if (blocks.size() <= 0)
         {
             LOGGER.warn("Attempted to assemble a structure with no blocks");
+            return;
+        }
+        if (totalMass.getValue() == 0.0)
+        {
+            LOGGER.warn("Attempted to assemble a structure with no mass");
             return;
         }
 

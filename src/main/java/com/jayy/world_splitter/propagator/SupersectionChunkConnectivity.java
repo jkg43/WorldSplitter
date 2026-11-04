@@ -1,6 +1,5 @@
 package com.jayy.world_splitter.propagator;
 
-import com.jayy.world_splitter.Attachments;
 import com.jayy.world_splitter.section.ChunkData;
 import com.jayy.world_splitter.section.SectionData;
 
@@ -9,6 +8,8 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import static com.jayy.world_splitter.propagator.BFSTools.*;
+
+import com.jayy.world_splitter.index.Attachments;
 
 public class SupersectionChunkConnectivity
 {
