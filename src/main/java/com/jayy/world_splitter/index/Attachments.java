@@ -6,6 +6,7 @@ import com.jayy.world_splitter.WorldSplitter;
 import com.jayy.world_splitter.section.ChunkData;
 import com.jayy.world_splitter.section.SectionData;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import net.neoforged.neoforge.attachment.AttachmentType;
@@ -19,7 +20,19 @@ public class Attachments
 
     public static final Supplier<AttachmentType<Long2ByteOpenHashMap>> SPLIT_MAP_ATTACHMENT =
         ATTACHMENT_TYPES.register("split_map",() -> AttachmentType.builder(() -> new Long2ByteOpenHashMap())
-            .serialize(Codec.unboundedMap(Codec.LONG,Codec.BYTE).xmap(
+            .serialize(Codec.unboundedMap(Codec.STRING.comapFlatMap(
+                str -> {
+                    try
+                    {
+                        return DataResult.success(Long.parseLong(str));
+                    }
+                    catch (NumberFormatException e)
+                    {
+                        return DataResult.error(() -> "Invalid split map key: " + str);
+                    }
+                },
+                val -> Long.toString(val)
+            ),Codec.BYTE).xmap(
                 Long2ByteOpenHashMap::new,
                 m -> m
             ))

@@ -3,6 +3,7 @@ package com.jayy.world_splitter.section;
 import com.jayy.world_splitter.Config;
 import com.jayy.world_splitter.index.Attachments;
 import com.jayy.world_splitter.propagator.BFSPropagator;
+import com.jayy.world_splitter.split.ChunkSplits;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
@@ -45,6 +46,8 @@ public class SectionManager
             int chunkSectionIndex = chunk.getSectionIndex(pos.getY());
             markSectionDirty(level,chunkPos,chunkSectionIndex);
         }
+
+        ChunkSplits.removeInvalidSplits(level, pos);
     }
 
     public static void markSectionDirty(ServerLevel level,ChunkPos chunkPos,int chunkSectionIndex)

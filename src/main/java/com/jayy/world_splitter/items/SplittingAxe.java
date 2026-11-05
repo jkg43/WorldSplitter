@@ -29,7 +29,7 @@ public class SplittingAxe extends Item
 
         if (player instanceof LocalPlayer localPlayer)
         {
-            if (Config.SHOW_DEBUG_MESSAGES.getAsBoolean())
+            if (Config.BROADCAST_DEBUG_MESSAGES.getAsBoolean())
             {
                 localPlayer.displayClientMessage(Component.literal(
                     String.format("[Client] Splitting: %b", SplitHighlightRenderer.splitHovered())),false);

@@ -274,12 +274,10 @@ public class SectionData
             int worldz = sectionOrigin.getZ() + z;
             long blockPos = BlockPos.asLong(worldx, worldy, worldz);
             
-            // bit 0 might be set as leftover from removing a split, so clear that just in case
-            // that shouldn't ever happen but just playing it safe
-            // if (splitMap != null)
-            // {
-            //     shape &= ((~splitMap.getOrDefault(blockPos, (byte)0)) & 1);
-            // }
+            if (splitMap != null && splitMap.containsKey(blockPos))
+            {
+                shape &= ~splitMap.get(blockPos);
+            }
 
             long blockMask = 1L << blockIndex;
             int clusterOffset = clusterIndex * LONGS_PER_CLUSTER;

@@ -15,7 +15,7 @@ public record Split(long pos, byte bitmask)
         return new Split(origin.asLong(),getBitmask(axis));
     }
 
-    private static byte getBitmask(Direction.Axis axis)
+    public static byte getBitmask(Direction.Axis axis)
     {
         Direction dir = Direction.fromAxisAndDirection(axis, Direction.AxisDirection.POSITIVE);
         return (byte)(1 << dir.get3DDataValue());

@@ -4,8 +4,11 @@ import com.jayy.world_splitter.index.Attachments;
 import com.jayy.world_splitter.index.Items;
 import com.jayy.world_splitter.networking.SplitRequestPacket;
 import com.jayy.world_splitter.networking.SplitSyncPacket;
+import com.jayy.world_splitter.section.SectionManager;
 import com.jayy.world_splitter.split.ChunkSplits;
 import com.jayy.world_splitter.split.Split;
+
+import dev.ryanhcode.sable.companion.SableCompanion;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -25,8 +28,8 @@ public class ServerPayloadHandler
     public static void handleSplitRequest(final SplitRequestPacket data, final IPayloadContext context)
     {
         context.enqueueWork(() -> {
-           Player player = context.player();
-           Level level = player.level();
+            Player player = context.player();
+            Level level = player.level();
             ResourceKey<Level> dimension = level.dimension();
             if (!player.getMainHandItem().is(Items.SPLITTING_AXE.get()))
             {
@@ -42,7 +45,7 @@ public class ServerPayloadHandler
             double allowed_dist = player.blockInteractionRange() + 4;
             Vec3 playerEye = player.getEyePosition();
             Vec3 target = pos.getCenter();
-            if (playerEye.distanceToSqr(target) > allowed_dist * allowed_dist)
+            if (SableCompanion.INSTANCE.distanceSquaredWithSubLevels(level, playerEye, target) > allowed_dist * allowed_dist)
             {
                 return;
             }
@@ -80,8 +83,9 @@ public class ServerPayloadHandler
                         if (dataUpdated)
                         {
                             chunk.setUnsaved(true);
-                            SplitSyncPacket syncPacket = new SplitSyncPacket(data.pos(),data.bitmask(),dimension);
+                            SectionManager.markSectionDirty((ServerLevel)level, BlockPos.of(data.pos()));
 
+                            SplitSyncPacket syncPacket = new SplitSyncPacket(data.pos(),data.bitmask(),dimension);
                             PacketDistributor.sendToPlayersTrackingChunk((ServerLevel) level,
                                 cPos,
                                 syncPacket

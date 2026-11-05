@@ -6,9 +6,9 @@ public class Config
 {
     private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
 
-    public static final ModConfigSpec.BooleanValue SHOW_DEBUG_MESSAGES = BUILDER
-        .comment("Whether or not to show debug messages")
-        .define("showDebugMessages",true);
+    public static final ModConfigSpec.BooleanValue BROADCAST_DEBUG_MESSAGES = BUILDER
+        .comment("Whether or not to broadcast debug messages to players")
+        .define("broadcastDebugMessages",false);
 
     public static final ModConfigSpec.IntValue MAX_NEW_CHUNKS_PROCESSED_PER_TICK = BUILDER
         .comment("Number of new chunks to compute section data for per tick")

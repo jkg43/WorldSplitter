@@ -1,12 +1,15 @@
 package com.jayy.world_splitter.propagator;
 
-import static com.jayy.world_splitter.propagator.BFSTools.*;
+import static com.jayy.world_splitter.propagator.BFSTools.get4x4x4PosFromIndex;
+import static com.jayy.world_splitter.propagator.BFSTools.supersectionHorizontalPosAsLong;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -17,20 +20,25 @@ import org.joml.Vector3i;
 import org.slf4j.Logger;
 
 import com.jayy.world_splitter.Config;
+import com.jayy.world_splitter.index.Attachments;
+import com.jayy.world_splitter.networking.SplitSyncPacket;
 import com.jayy.world_splitter.section.SectionData;
+import com.jayy.world_splitter.split.ChunkSplits;
+import com.jayy.world_splitter.split.Split;
 import com.mojang.logging.LogUtils;
 
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
-import dev.ryanhcode.sable.api.command.SableCommandHelper;
-import dev.ryanhcode.sable.companion.SableCompanion;
 import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.physics.config.block_properties.PhysicsBlockPropertyHelper;
+import it.unimi.dsi.fastutil.longs.Long2ByteMap.Entry;
+import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.BlockPos.MutableBlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.Vec3i;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -39,6 +47,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 public class BFSPropagator
 {
@@ -319,7 +328,7 @@ public class BFSPropagator
 
         List<Integer> disconnectedSizes = disconnectFrontiers();
 
-        if (!disconnectedSizes.isEmpty() && Config.SHOW_DEBUG_MESSAGES.get())
+        if (!disconnectedSizes.isEmpty())
         {
             long disconnectEndTime = System.nanoTime();
             double disconnectDurationMS = (disconnectEndTime - disconnectStartTime) / 1_000_000.0;
@@ -331,7 +340,8 @@ public class BFSPropagator
                 sizesString, propagationDurationMS, disconnectDurationMS
             ));
             LOGGER.info(message.getString());
-            if (level instanceof ServerLevel serverLevel)
+
+            if (Config.BROADCAST_DEBUG_MESSAGES.get() && level instanceof ServerLevel serverLevel)
             {
                 for (ServerPlayer player : serverLevel.players())
                 {
@@ -387,7 +397,14 @@ public class BFSPropagator
                         blockPos.getX(),blockPos.getY(),blockPos.getZ());
                     return;
                 }
-                totalMass.add(PhysicsBlockPropertyHelper.getMass(level,blockPos,block));
+                double mass = PhysicsBlockPropertyHelper.getMass(level,blockPos,block);
+                totalMass.add(mass);
+                if (mass == 0.0)
+                {
+                    LOGGER.warn("Attempted to assemble 0 mass block {} at {},{},{}",
+                        BuiltInRegistries.BLOCK.getKey(block.getBlock()).toString(),
+                        blockPos.getX(),blockPos.getY(),blockPos.getZ());
+                }
 
                 blocks.add(blockPos);
                 if (blockPos.getX() < minPos.getX()) { minPos.setX(blockPos.getX()); }
@@ -399,14 +416,14 @@ public class BFSPropagator
             }
         );
 
-        if (blocks.size() <= 0)
+        if (blocks.size() == 0)
         {
             LOGGER.warn("Attempted to assemble a structure with no blocks");
             return;
         }
         if (totalMass.getValue() == 0.0)
         {
-            LOGGER.warn("Attempted to assemble a structure with no mass");
+            LOGGER.warn("Attempted to assemble a no mass structure with {} blocks",blocks.size());
             return;
         }
 
@@ -416,6 +433,61 @@ public class BFSPropagator
         BlockPos anchor = new BlockPos(center.x,center.y,center.z);
 
         SubLevelAssemblyHelper.assembleBlocks(level,anchor,blocks,bounds);
+
+
+        // remove any splits that are now invalid
+        Set<ChunkPos> chunksToFix = new HashSet<>();
+
+        for (BFSSupersection supersection : frontier.supersections.values())
+        {
+            supersection.forEachSection((sectionPos,section) -> {
+                // check bordering chunks in the negative direction, because
+                //   they contain splits that connect to these chunks
+                chunksToFix.add(new ChunkPos(sectionPos.x(),sectionPos.z()));
+                chunksToFix.add(new ChunkPos(sectionPos.x()-1,sectionPos.z()));
+                chunksToFix.add(new ChunkPos(sectionPos.x(),sectionPos.z()-1));
+            });
+        }
+
+        for (ChunkPos chunkPos : chunksToFix)
+        {
+            ChunkAccess chunk = level.getChunkSource().getChunkNow(chunkPos.x,chunkPos.z);
+            if (chunk != null && chunk.hasData(Attachments.SPLIT_MAP_ATTACHMENT.get()))
+            {
+                Long2ByteOpenHashMap splitMap = chunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get());
+                List<Split> toRemove = new ArrayList<>();
+
+                for (Entry entry: splitMap.long2ByteEntrySet())
+                {
+                    long pos = entry.getLongKey();
+                    BlockPos blockPos = BlockPos.of(pos);
+                    byte bitmask = entry.getByteValue();
+
+                    for (Direction.Axis axis : Direction.Axis.VALUES)
+                    {
+                        Direction dir = Direction.fromAxisAndDirection(axis, Direction.AxisDirection.POSITIVE);
+                        int bit = dir.get3DDataValue();
+                        if (((1 << bit) & bitmask) != 0)
+                        {
+                            if (!Split.areAdjacentHitboxesTouchingForSplit(level, blockPos, dir))
+                            {
+                                toRemove.add(new Split(pos, (byte)(1 << bit)));
+                                chunk.setUnsaved(true);
+                            }
+                        }
+                    }
+                }
+                for (Split split : toRemove)
+                {
+                    ChunkSplits.removeSplit(splitMap, split);
+                    SplitSyncPacket syncPacket = new SplitSyncPacket(split.pos(),(byte)(split.bitmask() | 1),level.dimension());
+                    PacketDistributor.sendToPlayersTrackingChunk((ServerLevel) level,
+                        chunkPos,
+                        syncPacket
+                    );
+                }
+            }
+        }
 
     }
 
