@@ -51,6 +51,7 @@ public class SplittingAxe extends Item
                 {
                     PacketDistributor.sendToServer(SplitRequestPacket.from(split,false));
                 }
+                return InteractionResultHolder.success(itemstack);
             }
 
         }

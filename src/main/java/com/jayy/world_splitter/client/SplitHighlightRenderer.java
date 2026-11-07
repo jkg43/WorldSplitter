@@ -1,18 +1,18 @@
 package com.jayy.world_splitter.client;
 
-import org.joml.Matrix4f;
+import org.joml.Matrix3f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import com.jayy.world_splitter.index.Items;
 import com.jayy.world_splitter.split.ChunkSplits;
 import com.jayy.world_splitter.split.Split;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.PoseStack.Pose;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
@@ -23,10 +23,43 @@ import net.neoforged.neoforge.client.event.RenderHighlightEvent;
 
 public class SplitHighlightRenderer
 {
-    private static final float P = 0.0625f; // size of 1 pixel
+    private static final float T = 0.25f; // threshold for how far away from the edge to count as a highlight
     private static Direction lastHighlightedSplitFace = null;
     private static BlockPos lastHighlightedTarget = null;
     private static boolean validSplitLocationHighlighted = false;
+
+    private static final float[][] line_positions = {
+        {0,0,0},
+        {T,0,T},
+        {1-T,0,T},
+        {1,0,0},
+        {0,0,0},
+        {0,0,1},
+        {1,0,1},
+        {1-T,0,1-T},
+        {T,0,1-T},
+        {0,0,1},
+        {T,0,1-T},
+        {T,0,T},
+        {1-T,0,T},
+        {1-T,0,1-T},
+        {1,0,1},
+        {1,0,0},
+    };
+
+    private static final float[][] side_positions = {
+        {1,0,0},
+        {1-T,0,T},
+        {1-T,0,1-T},
+        {1,0,1},
+    };
+
+    private static final float[][] center_positions = {
+        {T,0,T},
+        {1-T,0,T},
+        {1-T,0,1-T},
+        {T,0,1-T},
+    };
 
     public static void onRenderBlockHighlight(RenderHighlightEvent.Block event)
     {
@@ -42,8 +75,9 @@ public class SplitHighlightRenderer
         Vec3 cameraPos = event.getCamera().getPosition();
 
         Direction splitFace = getClosestFace(hit);
+        Direction hitFace = hit.getDirection();
 
-        if (splitFace == hit.getDirection()) // don't split on front face
+        if (splitFace == hitFace) // don't split on front face
         {
             validSplitLocationHighlighted = false;
         }
@@ -53,35 +87,75 @@ public class SplitHighlightRenderer
             lastHighlightedSplitFace = splitFace;
             validSplitLocationHighlighted = Split.areAdjacentHitboxesTouchingForSplit(event.getCamera().getEntity().level(),pos,splitFace);
         }
+        
+        
+        
+        
+        poseStack.pushPose();
+        
+        double x = pos.getX() - cameraPos.x;
+        double y = pos.getY() - cameraPos.y;
+        double z = pos.getZ() - cameraPos.z;
+        poseStack.translate(x,y,z);
 
-        VertexConsumer buffer = event.getMultiBufferSource().getBuffer(RenderType.debugQuads());
-
-        if (validSplitLocationHighlighted)
+        if (splitFace == hitFace || splitFace == hitFace.getOpposite())
         {
-            float r,g,b;
-            if (existingSplitHighlighted(event.getCamera().getEntity().level()))
-            {
-                r = 0.0f;
-                g = 0.0f;
-                b = 1.0f;
-            }
-            else
-            {
-                r = 1.0f;
-                g = 0.0f;
-                b = 0.0f;
-            }
-            poseStack.pushPose();
-
-            double x = pos.getX() - cameraPos.x;
-            double y = pos.getY() - cameraPos.y;
-            double z = pos.getZ() - cameraPos.z;
-            poseStack.translate(x,y,z);
-            SplitHighlightRenderer.draw3DFrame(poseStack,buffer,splitFace,r,g,b,1.0f);
-
-            poseStack.popPose();
+            alignToFace(poseStack, hitFace);
         }
-        event.setCanceled(validSplitLocationHighlighted);
+        else
+        {
+            alignToFaceAndDir(poseStack, hitFace, splitFace);
+        }
+        poseStack.translate(0,0.0011f, 0);
+        
+
+        boolean existingHighlighted = existingSplitHighlighted(event.getCamera().getEntity().level());
+        
+        VertexConsumer quadBuffer = event.getMultiBufferSource().getBuffer(RenderType.debugQuads());
+
+        float r,g,b,a;
+
+        a = 0.75f;
+
+        if (existingHighlighted)
+        {
+            r = 0.1f;
+            g = 0.1f;
+            b = 0.1f;
+            a = 0.75f;
+        }
+        else if (validSplitLocationHighlighted)
+        {
+            r = 1.0f;
+            g = 0.1f;
+            b = 0.1f;
+            a = 0.75f;
+        }
+        else
+        {
+            r = 0.9f;
+            g = 0.9f;
+            b = 0.9f;
+            a = 0.5f;
+        }
+
+        if (splitFace == hitFace.getOpposite())
+        {
+            drawHighlight(poseStack, quadBuffer, center_positions, r, g, b, a);
+        }
+        else if (splitFace != hitFace)
+        {
+            drawHighlight(poseStack, quadBuffer, side_positions, r, g, b, a);
+        }
+
+
+        VertexConsumer lineBuffer = event.getMultiBufferSource().getBuffer(RenderType.lineStrip());
+        drawHighlight(poseStack, lineBuffer, line_positions, 1, 1, 1, 1);
+
+        poseStack.popPose();
+
+
+        event.setCanceled(true);
     }
 
 
@@ -132,7 +206,7 @@ public class SplitHighlightRenderer
         if (axis == Direction.Axis.Y) {
             if (Math.min(closestX, closestZ) > threshold)
             {
-                return hitFace;
+                return hitFace.getOpposite();
             }
             if (closestX < closestZ)
             {
@@ -147,7 +221,7 @@ public class SplitHighlightRenderer
         {
             if (Math.min(closestY, closestZ) > threshold)
             {
-                return hitFace;
+                return hitFace.getOpposite();
             }
             if (closestY < closestZ)
             {
@@ -162,7 +236,7 @@ public class SplitHighlightRenderer
         {
             if (Math.min(closestX, closestY) > threshold)
             {
-                return hitFace;
+                return hitFace.getOpposite();
             }
             if (closestX < closestY)
             {
@@ -175,81 +249,57 @@ public class SplitHighlightRenderer
         }
     }
 
-    private static void draw3DFrame(PoseStack pose, VertexConsumer buffer, Direction face,
-                                   float r, float g, float b, float a)
+    private static void drawHighlight(PoseStack pose, VertexConsumer buffer, float[][] positions, float r, float g, float b, float a)
     {
-        float start = -P;
-        float end = 1.0f + P;
-        float delta = 0.001f;
+        Pose p = pose.last();
 
-        pose.pushPose();
-
-        alignToFace(pose,face);
-
-        pose.translate(0,0.001f,0);
-
-        drawSolidBox(pose, buffer, start, -delta, start, end, P, -delta, r, g, b, a);
-        drawSolidBox(pose, buffer, start, -delta, 1.0f+delta, end, P, end, r, g, b, a);
-        drawSolidBox(pose, buffer, start, -delta, -delta, -delta, P, 1.0f+delta, r, g, b, a);
-        drawSolidBox(pose, buffer, 1.0f+delta, -delta, -delta, end, P, 1.0f+delta, r, g, b, a);
-
-        PoseStack.Pose p = pose.last();
-
-        Vector3f pos = new Vector3f(0,0,0);
-        p.pose().getTranslation(pos);
-
-        pose.popPose();
+        for (float[] pos : positions)
+        {
+            addV(buffer,p,pos[0],pos[1],pos[2],r,g,b,a);
+        }
     }
 
     private static void alignToFace(PoseStack pose, Direction face)
     {
         pose.translate(0.5f,0.5f,0.5f);
-        switch (face) {
-            case DOWN  -> pose.mulPose(Axis.XP.rotationDegrees(180));
-            case NORTH -> pose.mulPose(Axis.XP.rotationDegrees(-90));
-            case SOUTH -> pose.mulPose(Axis.XP.rotationDegrees(90));
-            case WEST  -> pose.mulPose(Axis.ZP.rotationDegrees(90));
-            case EAST  -> pose.mulPose(Axis.ZP.rotationDegrees(-90));
-            case UP    -> {}
-        }
-        pose.translate(-0.5f, 0.5f - P / 2.0f, -0.5f);
+        pose.mulPose(face.getRotation());
+        pose.translate(-0.5f, 0.5f, -0.5f);
     }
 
-    private static void drawSolidBox(PoseStack pose, VertexConsumer buffer,
-                                     float minX, float minY, float minZ,
-                                     float maxX, float maxY, float maxZ,
-                                     float r, float g, float b, float a)
+    private static void alignToFaceAndDir(PoseStack pose, Direction face,Direction dir)
     {
-        Matrix4f matrix = pose.last().pose();
+        pose.translate(0.5f,0.5f,0.5f);
 
-        renderQuad(matrix, buffer, minX, minY, minZ, maxX, minY, minZ, maxX, minY, maxZ, minX, minY, maxZ, r, g, b, a);
-        renderQuad(matrix, buffer, minX, maxY, minZ, minX, maxY, maxZ, maxX, maxY, maxZ, maxX, maxY, minZ, r, g, b, a);
-        renderQuad(matrix, buffer, minX, minY, minZ, minX, maxY, minZ, maxX, maxY, minZ, maxX, minY, minZ, r, g, b, a);
-        renderQuad(matrix, buffer, minX, minY, maxZ, maxX, minY, maxZ, maxX, maxY, maxZ, minX, maxY, maxZ, r, g, b, a);
-        renderQuad(matrix, buffer, minX, minY, minZ, minX, minY, maxZ, minX, maxY, maxZ, minX, maxY, minZ, r, g, b, a);
-        renderQuad(matrix, buffer, maxX, minY, minZ, maxX, maxY, minZ, maxX, maxY, maxZ, maxX, minY, maxZ, r, g, b, a);
+        Vector3f a1 = new Vector3f(face.getStepX(),face.getStepY(),face.getStepZ());
+        Vector3f a2 = new Vector3f(dir.getStepX(),dir.getStepY(),dir.getStepZ());
+
+        Vector3f b1 = new Vector3f(0,1,0);
+        Vector3f b2 = new Vector3f(1,0,0);
+
+        Matrix3f A = basis(a1, a2);
+        Matrix3f B = basis(b1, b2);
+
+        Matrix3f R = A.mul(B.transpose(new Matrix3f()), new Matrix3f());
+
+        pose.mulPose(R.getNormalizedRotation(new Quaternionf()));
+
+        pose.translate(-0.5f, 0.5f, -0.5f);
     }
 
-    private static void renderQuad(Matrix4f matrix, VertexConsumer buffer,
-                                   float x1, float y1, float z1,
-                                   float x2, float y2, float z2,
-                                   float x3, float y3, float z3,
-                                   float x4, float y4, float z4,
-                                   float r, float g, float b, float a) {
-
-        addV(buffer, matrix, x1, y1, z1, r, g, b, a);
-        addV(buffer, matrix, x2, y2, z2, r, g, b, a);
-        addV(buffer, matrix, x3, y3, z3, r, g, b, a);
-        addV(buffer, matrix, x4, y4, z4, r, g, b, a);
+    private static Matrix3f basis(Vector3f u, Vector3f v)
+    {
+        Vector3f x = new Vector3f(u).normalize();
+        Vector3f z = x.cross(v, new Vector3f()).normalize();
+        Vector3f y = z.cross(x, new Vector3f());
+        return new Matrix3f().setColumn(0, x).setColumn(1, y).setColumn(2, z);
     }
 
-    private static void addV(VertexConsumer buffer, Matrix4f matrix, float x, float y, float z,
-                             float r, float g, float b, float a) {
-        buffer.addVertex(matrix, x, y, z)
+
+    private static void addV(VertexConsumer buffer, Pose p, float x, float y, float z,
+                             float r, float g, float b, float a)
+    {
+        buffer.addVertex(p, x, y, z)
             .setColor(r, g, b, a)
-            .setUv(0, 0)
-            .setUv2(15,15)
-            .setOverlay(OverlayTexture.NO_OVERLAY)
             .setNormal(0, 1, 0);
     }
 
