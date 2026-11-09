@@ -3,12 +3,15 @@ package com.jayy.world_splitter.client;
 import com.jayy.world_splitter.WorldSplitter;
 import com.jayy.world_splitter.index.Attachments;
 import com.jayy.world_splitter.index.Items;
+import com.jayy.world_splitter.networking.SplitRequestPacket;
 import com.jayy.world_splitter.networking.SplitSyncPacket;
 import com.jayy.world_splitter.split.ChunkSplits;
 import com.jayy.world_splitter.split.Split;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
@@ -17,7 +20,9 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderHighlightEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
 
@@ -73,6 +78,26 @@ public class ClientEvents
                         ChunkSplits.addSplit(map,new Split(s.pos(),s.bitmask()));
                     }
                 }
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event)
+    {
+        if (event.getEntity() instanceof LocalPlayer localPlayer)
+        {
+            ItemStack itemStack = event.getItemStack();
+
+            if (itemStack.is(Items.SPLITTING_AXE))
+            {
+                if (SplitHighlightRenderer.splitHovered() && !SplitHighlightRenderer.existingSplitHighlighted(localPlayer.level()))
+                {
+                    Split split = Split.from(SplitHighlightRenderer.splitPos(), SplitHighlightRenderer.splitDirection());
+                    PacketDistributor.sendToServer(SplitRequestPacket.from(split,false));
+
+                }
+                event.setCanceled(true);
             }
         }
     }

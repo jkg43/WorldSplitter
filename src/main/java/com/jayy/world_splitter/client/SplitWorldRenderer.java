@@ -1,9 +1,26 @@
 package com.jayy.world_splitter.client;
 
+import java.util.Collection;
+
+import org.joml.Matrix4f;
+import org.joml.Quaterniondc;
+import org.joml.Quaternionf;
+import org.joml.Vector3dc;
+import org.joml.Vector3f;
+
 import com.jayy.world_splitter.index.Attachments;
 import com.jayy.world_splitter.split.Split;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+
+import dev.ryanhcode.sable.api.sublevel.ClientSubLevelContainer;
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.companion.SableCompanion;
+import dev.ryanhcode.sable.companion.SubLevelAccess;
+import dev.ryanhcode.sable.companion.math.BoundingBox3d;
+import dev.ryanhcode.sable.companion.math.Pose3dc;
+import dev.ryanhcode.sable.sublevel.ClientSubLevel;
+import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -13,17 +30,16 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
 
 public class SplitWorldRenderer
 {
     // I want to change this later on to render an actual texture instead of just a black box
     // Want something that has some transparency and fades away further from the split
-
 
     private static final float P = 0.0625f; // size of 1 pixel
     public static void onRenderLevelStage(RenderLevelStageEvent event)
@@ -33,7 +49,7 @@ public class SplitWorldRenderer
             return;
         }
 
-        PoseStack pose = event.getPoseStack();
+        PoseStack poseStack = event.getPoseStack();
         VertexConsumer buffer = Minecraft.getInstance()
             .renderBuffers().bufferSource().getBuffer(RenderType.debugQuads());
         Level level = Minecraft.getInstance().level;
@@ -56,36 +72,106 @@ public class SplitWorldRenderer
 
                 Long2ByteOpenHashMap map = chunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get());
 
-                BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
-
                 map.forEach((pos,bitmask) -> {
-                    mutablePos.set(pos);
                     for (Direction.Axis axis : Direction.Axis.values())
                     {
                         if (Split.containsAxis(bitmask,axis))
                         {
-                            drawSplit(pose,buffer,mutablePos,axis,level,event.getCamera());
+                            poseStack.pushPose();
+                            setPose(poseStack, BlockPos.of(pos), event.getCamera());
+                            drawSplit(poseStack,buffer,BlockPos.of(pos),axis,level);
+                            poseStack.popPose();
                         }
                     }
                 });
             }
         }
+
+        // render splits for sublevels within 8 chunks = 128 blocks
+        int r = 128;
+        Iterable<? extends SubLevelAccess> sublevels = SableCompanion.INSTANCE.getAllIntersecting(level, new BoundingBox3d(
+            playerPos.getX()-r, playerPos.getY()-r, playerPos.getZ()-r, 
+            playerPos.getX()+r, playerPos.getY()+r, playerPos.getZ()+r));
+
+        SubLevelContainer container = ClientSubLevelContainer.getContainer(level);
+        
+        for (SubLevelAccess access : sublevels)
+        {
+            ClientSubLevel sublevel = (ClientSubLevel)container.getSubLevel(access.getUniqueId());
+
+            Collection<PlotChunkHolder> chunks = sublevel.getPlot().getLoadedChunks();
+            
+            for (PlotChunkHolder holder : chunks)
+            {
+                LevelChunk chunk = holder.getChunk();
+
+                Long2ByteOpenHashMap map = chunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get());
+
+                map.forEach((pos,bitmask) -> {
+                    for (Direction.Axis axis : Direction.Axis.values())
+                    {
+                        if (Split.containsAxis(bitmask,axis))
+                        {
+                            poseStack.pushPose();
+                            setPoseSublevel(poseStack, BlockPos.of(pos), event.getCamera(), sublevel.renderPose());
+                            drawSplit(poseStack,buffer,BlockPos.of(pos),axis,level);
+                            poseStack.popPose();
+                        }
+                    }
+                });
+            }
+
+        }
     }
 
-    private static void drawSplit(PoseStack pose, VertexConsumer buffer, BlockPos pos, Direction.Axis axis,
-                                  Level level, Camera camera)
+    private static void setPose(PoseStack poseStack, BlockPos pos, Camera camera)
+    {
+        poseStack.translate(
+            pos.getX() - camera.getPosition().x,
+            pos.getY() - camera.getPosition().y,
+            pos.getZ() - camera.getPosition().z
+        );
+    }
+
+    private static void setPoseSublevel(PoseStack poseStack, BlockPos pos, Camera camera, Pose3dc renderPose)
+    {
+            Vector3dc position = renderPose.position();
+            Vector3dc rotationPoint = renderPose.rotationPoint();
+            Quaterniondc orientation = renderPose.orientation();
+            Vector3dc scale = renderPose.scale();
+
+            Vec3 camPos = camera.getPosition();
+
+
+            poseStack.translate(
+                    (float) (position.x() - camPos.x),
+                    (float) (position.y() - camPos.y),
+                    (float) (position.z() - camPos.z)
+            );
+            poseStack.mulPose(new Quaternionf(orientation));
+            poseStack.translate(
+                (float) -(rotationPoint.x() - pos.getX()),
+                (float) -(rotationPoint.y() - pos.getY()),
+                (float) -(rotationPoint.z() - pos.getZ())
+            );
+            poseStack.scale((float) scale.x(), (float) scale.y(), (float) scale.z());
+    }
+
+    private static void drawSplit(PoseStack pose, VertexConsumer buffer, BlockPos pos, Direction.Axis axis,Level level)
     {
         BlockPos pos1 = pos;
         Direction dir = Direction.fromAxisAndDirection(axis, Direction.AxisDirection.POSITIVE);
         BlockPos pos2 = pos1.relative(dir);
 
         // draw for both blocks
-        drawBlockEdgeRing(pose, buffer, level, pos1, dir, camera);
-        drawBlockEdgeRing(pose, buffer, level, pos2, dir.getOpposite(), camera);
+        drawBlockEdgeRing(pose, buffer, level, pos1, dir);
+        pose.pushPose();
+        pose.translate(dir.getStepX(), dir.getStepY(), dir.getStepZ());
+        drawBlockEdgeRing(pose, buffer, level, pos2, dir.getOpposite());
+        pose.popPose();
     }
 
-    private static void drawBlockEdgeRing(PoseStack pose, VertexConsumer buffer, Level level, BlockPos pos,
-                                          Direction splitSide, Camera camera)
+    private static void drawBlockEdgeRing(PoseStack pose, VertexConsumer buffer, Level level, BlockPos pos, Direction splitSide)
     {
         BlockState state = level.getBlockState(pos);
         VoxelShape shape = state.getShape(level, pos);
@@ -94,12 +180,6 @@ public class SplitWorldRenderer
             return;
         }
 
-        pose.pushPose();
-        pose.translate(
-            pos.getX() - camera.getPosition().x,
-            pos.getY() - camera.getPosition().y,
-            pos.getZ() - camera.getPosition().z
-        );
 
         Matrix4f matrix = pose.last().pose();
         float t = 2.0f * P; // Thickness
@@ -109,8 +189,6 @@ public class SplitWorldRenderer
         {
             renderRing(matrix, buffer, box, splitSide, t, o);
         }
-
-        pose.popPose();
     }
 
     private static void renderRing(Matrix4f matrix, VertexConsumer buffer, AABB box, Direction side, float length, float o) {
