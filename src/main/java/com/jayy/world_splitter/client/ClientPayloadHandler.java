@@ -20,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ClientPayloadHandler
 {
     public static final Map<ChunkPos, List<SplitSyncPacket>> PENDING_SPLITS = new ConcurrentHashMap<>();
+    private static final long MAX_PENDING_SPLITS = 10000;
 
     public static void handleSplitSync(final SplitSyncPacket data, final IPayloadContext context)
     {
@@ -38,7 +39,10 @@ public class ClientPayloadHandler
             ChunkAccess chunk = level.getChunkSource().getChunkNow(cPos.x, cPos.z);
             if (chunk == null || !level.dimension().equals(data.dimension()))
             {
-                PENDING_SPLITS.computeIfAbsent(cPos, k -> new ArrayList<>()).add(data);
+                if (PENDING_SPLITS.size() < MAX_PENDING_SPLITS)
+                {
+                    PENDING_SPLITS.computeIfAbsent(cPos, k -> new ArrayList<>()).add(data);
+                }
             }
             else
             {

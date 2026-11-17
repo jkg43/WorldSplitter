@@ -10,8 +10,10 @@ import org.joml.Vector3f;
 
 import com.jayy.world_splitter.index.Attachments;
 import com.jayy.world_splitter.split.Split;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 
 import dev.ryanhcode.sable.api.sublevel.ClientSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
@@ -38,20 +40,34 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 public class SplitWorldRenderer
 {
-    // I want to change this later on to render an actual texture instead of just a black box
-    // Want something that has some transparency and fades away further from the split
+    public static final RenderType SPLIT_RENDERER = RenderType.create(
+        "split_renderer",
+        DefaultVertexFormat.POSITION_COLOR,
+        VertexFormat.Mode.QUADS,
+        1536,
+        true,
+        true,
+        RenderType.CompositeState.builder()
+            .setShaderState(RenderType.POSITION_COLOR_SHADER)
+            .setLayeringState(RenderType.VIEW_OFFSET_Z_LAYERING)
+            .setTransparencyState(RenderType.TRANSLUCENT_TRANSPARENCY)
+            .setWriteMaskState(RenderType.COLOR_WRITE)
+            .setCullState(RenderType.NO_CULL)
+            .setOutputState(RenderType.TRANSLUCENT_TARGET)
+            .createCompositeState(false)
+    );
 
     private static final float P = 0.0625f; // size of 1 pixel
     public static void onRenderLevelStage(RenderLevelStageEvent event)
     {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES)
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS)
         {
             return;
         }
 
         PoseStack poseStack = event.getPoseStack();
         VertexConsumer buffer = Minecraft.getInstance()
-            .renderBuffers().bufferSource().getBuffer(RenderType.debugQuads());
+            .renderBuffers().bufferSource().getBuffer(SPLIT_RENDERER);
         Level level = Minecraft.getInstance().level;
 
         BlockPos playerPos = Minecraft.getInstance().player.blockPosition();
@@ -187,7 +203,8 @@ public class SplitWorldRenderer
 
         for (AABB box : shape.toAabbs())
         {
-            renderRing(matrix, buffer, box, splitSide, t, o);
+            // use different offset for each direction to prevent fighting
+            renderRing(matrix, buffer, box, splitSide, t, o + splitSide.get3DDataValue() * o * 0.01f);
         }
     }
 
@@ -258,9 +275,25 @@ public class SplitWorldRenderer
         float y4 = p1.y() + (normalDir.getStepY() * length);
         float z4 = p1.z() + (normalDir.getStepZ() * length);
 
-        buffer.addVertex(matrix, p1.x(), p1.y(), p1.z()).setColor(0,0,0,255);
-        buffer.addVertex(matrix, p2.x(), p2.y(), p2.z()).setColor(0,0,0,255);
-        buffer.addVertex(matrix, x3, y3, z3).setColor(0,0,0,255);
-        buffer.addVertex(matrix, x4, y4, z4).setColor(0,0,0,255);
+        buffer.addVertex(matrix, p1.x(), p1.y(), p1.z())
+            .setColor(0,0,0,255)
+            .setUv(15, 15)
+            .setUv2(15, 15)
+            .setNormal(normalDir.getStepX(),normalDir.getStepY(),normalDir.getStepZ());
+        buffer.addVertex(matrix, p2.x(), p2.y(), p2.z())
+            .setColor(0,0,0,255)
+            .setUv(15, 15)
+            .setUv2(15, 15)
+            .setNormal(normalDir.getStepX(),normalDir.getStepY(),normalDir.getStepZ());
+        buffer.addVertex(matrix, x3, y3, z3)
+            .setColor(0,0,0,0)
+            .setUv(15, 15)
+            .setUv2(15, 15)
+            .setNormal(normalDir.getStepX(),normalDir.getStepY(),normalDir.getStepZ());
+        buffer.addVertex(matrix, x4, y4, z4)
+            .setColor(0,0,0,0)
+            .setUv(15, 15)
+            .setUv2(15, 15)
+            .setNormal(normalDir.getStepX(),normalDir.getStepY(),normalDir.getStepZ());
     }
 }

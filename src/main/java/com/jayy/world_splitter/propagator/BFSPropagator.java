@@ -399,12 +399,12 @@ public class BFSPropagator
                 }
                 double mass = PhysicsBlockPropertyHelper.getMass(level,blockPos,block);
                 totalMass.add(mass);
-                if (mass == 0.0)
-                {
-                    LOGGER.warn("Attempted to assemble 0 mass block {} at {},{},{}",
-                        BuiltInRegistries.BLOCK.getKey(block.getBlock()).toString(),
-                        blockPos.getX(),blockPos.getY(),blockPos.getZ());
-                }
+                // if (mass == 0.0)
+                // {
+                //     LOGGER.warn("Attempted to assemble 0 mass block {} at {},{},{}",
+                //         BuiltInRegistries.BLOCK.getKey(block.getBlock()).toString(),
+                //         blockPos.getX(),blockPos.getY(),blockPos.getZ());
+                // }
 
                 blocks.add(blockPos);
                 if (blockPos.getX() < minPos.getX()) { minPos.setX(blockPos.getX()); }
