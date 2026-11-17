@@ -2,6 +2,7 @@ package com.jayy.world_splitter.section;
 
 import com.jayy.world_splitter.Config;
 import com.jayy.world_splitter.index.Attachments;
+import com.jayy.world_splitter.index.Commands;
 import com.jayy.world_splitter.propagator.BFSPropagator;
 import com.jayy.world_splitter.split.ChunkSplits;
 import com.mojang.datafixers.util.Pair;
@@ -85,7 +86,10 @@ public class SectionManager
 
             dirtyMap.clear();
 
-            runBreakPropagation(level,newSections,propagator);
+            if (Commands.enabled.booleanValue())
+            {
+                runBreakPropagation(level,newSections,propagator);
+            }
 
         }
 
