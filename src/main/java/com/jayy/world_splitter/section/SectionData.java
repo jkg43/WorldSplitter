@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.stream.LongStream;
 
 import com.jayy.world_splitter.index.Attachments;
+import com.jayy.world_splitter.index.Tags;
 import com.jayy.world_splitter.section.ChunkSectionBitDataCache.SectionBitData;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -16,7 +17,6 @@ import net.minecraft.core.IdMapper;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.util.BitStorage;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -560,7 +560,7 @@ public class SectionData
                 return 0;
             }
             byte connectivity = (byte) (1 << NON_EMPTY_BIT);
-            if (block.is(BlockTags.WITHER_IMMUNE))
+            if (block.is(Tags.STATIC_TAG))
             {
                 connectivity |= (byte) (1 << STATIC_BIT);
             }
