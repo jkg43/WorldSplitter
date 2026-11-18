@@ -96,7 +96,8 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_name               : mod_name,
             mod_license            : mod_license,
             mod_version            : mod_version,
-            description_text       : "Automatically create sublevels when groups of blocks are disconnected"
+            sable_version          : sable_version,
+            description_text       : "Addon for Sable that makes disconnected blocks become physics objects"
     ]
     inputs.properties replaceProperties
     expand replaceProperties
