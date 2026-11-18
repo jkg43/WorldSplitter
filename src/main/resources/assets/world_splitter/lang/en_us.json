@@ -1,3 +1,7 @@
 {
-  "item.world_splitter.splitting_axe": "Splitting Axe"
+  "item.world_splitter.splitting_axe": "Splitting Axe",
+
+  "world_splitter.configuration.broadcastDebugMessages": "Broadcast Debug Messages",
+  "world_splitter.configuration.maxChunksPerTick": "Max New Chunks per Tick",
+  "world_splitter.configuration.maxBlocksAssembled": "Assembly Limit"
 }
