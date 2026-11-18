@@ -101,6 +101,14 @@ public class ServerEvents
         }
     }
     @SubscribeEvent
+    public static void onBlockToolModification(BlockEvent.BlockToolModificationEvent event)
+    {
+        if (event.getLevel() instanceof ServerLevel serverLevel)
+        {
+            SectionManager.markSectionDirty(serverLevel,event.getPos());
+        }
+    }
+    @SubscribeEvent
     public static void onPortalSpawn(BlockEvent.PortalSpawnEvent event)
     {
         if (event.getLevel() instanceof ServerLevel serverLevel)

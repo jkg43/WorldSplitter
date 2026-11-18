@@ -19,7 +19,9 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.BitStorage;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -573,6 +575,19 @@ public class SectionData
                     connectivity |= (byte) (1 << dir.get3DDataValue());
                 }
             }
+
+            // stops piston head and base from separating
+            if ((block.is(Blocks.PISTON) || block.is(Blocks.STICKY_PISTON)))
+            {
+                Direction facing = block.getValue(PistonBaseBlock.FACING);
+                connectivity |= (byte) (1 << facing.get3DDataValue());
+            }
+            // make moving pistons prevent disconnects on their sides
+            if (block.is(Blocks.MOVING_PISTON))
+            {
+                connectivity |= (byte)(0b00111111);
+            }
+
             return connectivity;
         }
         else
