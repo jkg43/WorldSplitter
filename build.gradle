@@ -36,6 +36,9 @@ repositories {
             includeGroup("fuzs.forgeconfigapiport")
         }
     }
+
+    // Compat
+    maven { url = "https://maven.createmod.net" }
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
@@ -84,6 +87,9 @@ dependencies {
             prefer(sable_companion_version)
         }
     }
+
+    // Compat
+    compileOnly("com.simibubi.create:create-${minecraft_version}:${create_version}:slim")
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

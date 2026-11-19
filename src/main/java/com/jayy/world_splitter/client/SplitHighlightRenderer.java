@@ -4,8 +4,9 @@ import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import com.jayy.world_splitter.index.Items;
+import com.jayy.world_splitter.index.WSItems;
 import com.jayy.world_splitter.split.ChunkSplits;
+import com.jayy.world_splitter.split.Connectivity;
 import com.jayy.world_splitter.split.Split;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.PoseStack.Pose;
@@ -64,7 +65,7 @@ public class SplitHighlightRenderer
     public static void onRenderBlockHighlight(RenderHighlightEvent.Block event)
     {
         Player player = Minecraft.getInstance().player;
-        if (player == null || !player.getMainHandItem().is(Items.SPLITTING_AXE.get()))
+        if (player == null || !player.getMainHandItem().is(WSItems.SPLITTING_AXE.get()))
         {
             return;
         }
@@ -85,7 +86,7 @@ public class SplitHighlightRenderer
         {
             lastHighlightedTarget = pos;
             lastHighlightedSplitFace = splitFace;
-            validSplitLocationHighlighted = Split.areAdjacentHitboxesTouchingForSplit(event.getCamera().getEntity().level(),pos,splitFace);
+            validSplitLocationHighlighted = Connectivity.areAdjacentHitboxesTouchingForSplit(event.getCamera().getEntity().level(),pos,splitFace);
         }
         
         

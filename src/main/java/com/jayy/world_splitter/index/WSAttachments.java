@@ -13,7 +13,7 @@ import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
-public class Attachments
+public class WSAttachments
 {
     public static final DeferredRegister<AttachmentType<?>> ATTACHMENT_TYPES = DeferredRegister.create(
         NeoForgeRegistries.ATTACHMENT_TYPES, WorldSplitter.MOD_ID);

@@ -1,10 +1,19 @@
 package com.jayy.world_splitter.section;
 
+import static com.jayy.world_splitter.split.Connectivity.NEG_X_BIT;
+import static com.jayy.world_splitter.split.Connectivity.NEG_Y_BIT;
+import static com.jayy.world_splitter.split.Connectivity.NEG_Z_BIT;
+import static com.jayy.world_splitter.split.Connectivity.NON_EMPTY_BIT;
+import static com.jayy.world_splitter.split.Connectivity.POS_X_BIT;
+import static com.jayy.world_splitter.split.Connectivity.POS_Y_BIT;
+import static com.jayy.world_splitter.split.Connectivity.POS_Z_BIT;
+import static com.jayy.world_splitter.split.Connectivity.STATIC_BIT;
+import static com.jayy.world_splitter.split.Connectivity.computeConnectivity;
+
 import java.util.Optional;
 import java.util.stream.LongStream;
 
-import com.jayy.world_splitter.index.Attachments;
-import com.jayy.world_splitter.index.Tags;
+import com.jayy.world_splitter.index.WSAttachments;
 import com.jayy.world_splitter.section.ChunkSectionBitDataCache.SectionBitData;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -19,13 +28,9 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.BitStorage;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LiquidBlock;
-import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
-import net.minecraft.world.phys.shapes.VoxelShape;
 
 /*
 Stores connectivity data for a given section (16x16x16 aligned region of blocks, aka subchunk)
@@ -90,21 +95,6 @@ public class SectionData
 
     private static final IdMapper<BlockState> registry = Block.BLOCK_STATE_REGISTRY;
 
-
-    /*
-    represent shape connectivity with a byte
-    bits 0-5 represent if the block is connected in that direction or not
-    bit 6 indicates if the block is static
-    bit 7 indicates if the block is not air or fully liquid
-     */
-    private static final int NEG_Y_BIT = 0;
-    private static final int POS_Y_BIT = 1;
-    private static final int NEG_Z_BIT = 2;
-    private static final int POS_Z_BIT = 3;
-    private static final int NEG_X_BIT = 4;
-    private static final int POS_X_BIT = 5;
-    private static final int STATIC_BIT = 6;
-    private static final int NON_EMPTY_BIT = 7;
     private byte[] shapes = null;
     private Int2ByteOpenHashMap globalPaletteShapeMap = null;
     // masks for selecting certain blocks within a cluster
@@ -164,9 +154,9 @@ public class SectionData
     {
         SectionBitData sectionBitData = hasOnlyAir ? null : ChunkSectionBitDataCache.getSectionBitData(level,chunkSection,sectionPos);
         computeInitialData(level, sectionBitData, hasOnlyAir);
-        if (chunk.hasData(Attachments.SPLIT_MAP_ATTACHMENT.get()))
+        if (chunk.hasData(WSAttachments.SPLIT_MAP_ATTACHMENT.get()))
         {
-            compute(sectionBitData,chunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get()),sectionPos.origin());
+            compute(sectionBitData,chunk.getData(WSAttachments.SPLIT_MAP_ATTACHMENT.get()),sectionPos.origin());
         }
         else
         {
@@ -210,14 +200,14 @@ public class SectionData
             case SINGLE -> {
                 shapes = new byte[1];
                 BlockState block = sectionBitData.states()[0];
-                shapes[0] = computeConnectivityByte(level, block);
+                shapes[0] = computeConnectivity(level, block);
             }
             case LINEAR_OR_HASH -> {
                 int numStates = sectionBitData.states().length;
                 shapes = new byte[numStates];
                 for (int i = 0; i < numStates; i++)
                 {
-                    shapes[i] = computeConnectivityByte(level,sectionBitData.states()[i]);
+                    shapes[i] = computeConnectivity(level,sectionBitData.states()[i]);
                 }
             }
             case GLOBAL -> {
@@ -225,7 +215,7 @@ public class SectionData
                 for (int i = 0; i < 16 * 16 * 16; i++)
                 {
                     globalPaletteShapeMap.computeIfAbsent(sectionBitData.storage().get(i),
-                        id -> computeConnectivityByte(level,registry.byId(id)));
+                        id -> computeConnectivity(level,registry.byId(id)));
                 }
             }
         }
@@ -528,73 +518,6 @@ public class SectionData
         return staticBlocks[clusterIndex];
     }
 
-
-
-    /*
-    using getShape with a dummy position is fine, I checked all overrides of it and only some use the level and pos:
-
-    getOffset: only accesses the block pos to seed the random offset
-    should be fine if all blocks have the same dummy pos because they will have the same random offset and connect
-     - test with bamboo
-
-    create$getShape: I think this is fine - test analog lever
-
-    unfortunately there are some block entities that get their shape from the block getter,
-    although they only access their own position, so probably fine to use the chunk access instead of level if needed
-    FactoryPanelBlock
-    ShulkerBoxBlock
-
-    however both of these (and any other block entities should) handle getting null from getBlockEntity with
-        an appropriate fallback shape, so we can just pass in a dummy value
-    want to make sure the dummy value doesn't return an actual block entity
-     - make the block pos out of bounds, will just not return a value when checking
-
-     potential other method: use a dummy block getter that just always returns null
-
- */
-    private static final BlockPos dummyPos = new BlockPos(0,-10000,0);
-    private static byte computeConnectivityByte(ServerLevel level,BlockState block)
-    {
-        if (block != null)
-        {
-            if (block.isAir() || block.getBlock() instanceof LiquidBlock)
-            {
-                return 0;
-            }
-            byte connectivity = (byte) (1 << NON_EMPTY_BIT);
-            if (block.is(Tags.STATIC_TAG))
-            {
-                connectivity |= (byte) (1 << STATIC_BIT);
-            }
-            VoxelShape shape = block.getShape(level,dummyPos);
-            for (Direction dir : Direction.values())
-            {
-                VoxelShape face = shape.getFaceShape(dir);
-                if (!face.isEmpty())
-                {
-                    connectivity |= (byte) (1 << dir.get3DDataValue());
-                }
-            }
-
-            // stops piston head and base from separating
-            if ((block.is(Blocks.PISTON) || block.is(Blocks.STICKY_PISTON)))
-            {
-                Direction facing = block.getValue(PistonBaseBlock.FACING);
-                connectivity |= (byte) (1 << facing.get3DDataValue());
-            }
-            // make moving pistons prevent disconnects on their sides
-            if (block.is(Blocks.MOVING_PISTON))
-            {
-                connectivity |= (byte)(0b00111111);
-            }
-
-            return connectivity;
-        }
-        else
-        {
-            return 0;
-        }
-    }
 
     public static int getIndexInCluster(int x, int y, int z)
     {

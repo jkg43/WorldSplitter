@@ -1,6 +1,6 @@
 package com.jayy.world_splitter.client;
 
-import com.jayy.world_splitter.index.Attachments;
+import com.jayy.world_splitter.index.WSAttachments;
 import com.jayy.world_splitter.networking.SplitSyncPacket;
 import com.jayy.world_splitter.split.ChunkSplits;
 import com.jayy.world_splitter.split.Split;
@@ -46,7 +46,7 @@ public class ClientPayloadHandler
             }
             else
             {
-                Long2ByteOpenHashMap map = chunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get());
+                Long2ByteOpenHashMap map = chunk.getData(WSAttachments.SPLIT_MAP_ATTACHMENT.get());
 
                 if (data.isRemovalMarked())
                 {

@@ -20,10 +20,11 @@ import org.joml.Vector3i;
 import org.slf4j.Logger;
 
 import com.jayy.world_splitter.Config;
-import com.jayy.world_splitter.index.Attachments;
+import com.jayy.world_splitter.index.WSAttachments;
 import com.jayy.world_splitter.networking.SplitSyncPacket;
 import com.jayy.world_splitter.section.SectionData;
 import com.jayy.world_splitter.split.ChunkSplits;
+import com.jayy.world_splitter.split.Connectivity;
 import com.jayy.world_splitter.split.Split;
 import com.mojang.logging.LogUtils;
 
@@ -452,9 +453,9 @@ public class BFSPropagator
         for (ChunkPos chunkPos : chunksToFix)
         {
             ChunkAccess chunk = level.getChunkSource().getChunkNow(chunkPos.x,chunkPos.z);
-            if (chunk != null && chunk.hasData(Attachments.SPLIT_MAP_ATTACHMENT.get()))
+            if (chunk != null && chunk.hasData(WSAttachments.SPLIT_MAP_ATTACHMENT.get()))
             {
-                Long2ByteOpenHashMap splitMap = chunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get());
+                Long2ByteOpenHashMap splitMap = chunk.getData(WSAttachments.SPLIT_MAP_ATTACHMENT.get());
                 List<Split> toRemove = new ArrayList<>();
 
                 for (Entry entry: splitMap.long2ByteEntrySet())
@@ -469,7 +470,7 @@ public class BFSPropagator
                         int bit = dir.get3DDataValue();
                         if (((1 << bit) & bitmask) != 0)
                         {
-                            if (!Split.areAdjacentHitboxesTouchingForSplit(level, blockPos, dir))
+                            if (!Connectivity.areAdjacentHitboxesTouchingForSplit(level, blockPos, dir))
                             {
                                 toRemove.add(new Split(pos, (byte)(1 << bit)));
                                 chunk.setUnsaved(true);

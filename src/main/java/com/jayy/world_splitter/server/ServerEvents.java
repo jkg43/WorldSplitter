@@ -3,7 +3,7 @@ package com.jayy.world_splitter.server;
 import org.slf4j.Logger;
 
 import com.jayy.world_splitter.WorldSplitter;
-import com.jayy.world_splitter.index.Attachments;
+import com.jayy.world_splitter.index.WSAttachments;
 import com.jayy.world_splitter.networking.SplitSyncPacket;
 import com.jayy.world_splitter.section.SectionManager;
 import com.mojang.logging.LogUtils;
@@ -39,13 +39,13 @@ public class ServerEvents
         }
         ChunkAccess chunk = event.getChunk();
 
-        if (!chunk.hasData(Attachments.CHUNK_SECTION_DATA.get()))
+        if (!chunk.hasData(WSAttachments.CHUNK_SECTION_DATA.get()))
         {
             SectionManager.markChunkForInitialization(serverLevel,chunk.getPos());
         }
         else
         {
-            chunk.getData(Attachments.CHUNK_SECTION_DATA.get()).setChunkPos(chunk.getPos());
+            chunk.getData(WSAttachments.CHUNK_SECTION_DATA.get()).setChunkPos(chunk.getPos());
         }
     }
 
@@ -150,7 +150,7 @@ public class ServerEvents
 
         ResourceKey<Level> dimension = level.dimension();
 
-        Long2ByteOpenHashMap map = chunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get());
+        Long2ByteOpenHashMap map = chunk.getData(WSAttachments.SPLIT_MAP_ATTACHMENT.get());
 
         map.forEach((pos,bitmask) -> {
             PacketDistributor.sendToPlayer(event.getPlayer(),new SplitSyncPacket(pos,bitmask,dimension));

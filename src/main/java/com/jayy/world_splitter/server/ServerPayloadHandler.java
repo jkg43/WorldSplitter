@@ -1,11 +1,12 @@
 package com.jayy.world_splitter.server;
 
-import com.jayy.world_splitter.index.Attachments;
-import com.jayy.world_splitter.index.Items;
+import com.jayy.world_splitter.index.WSAttachments;
+import com.jayy.world_splitter.index.WSItems;
 import com.jayy.world_splitter.networking.SplitRequestPacket;
 import com.jayy.world_splitter.networking.SplitSyncPacket;
 import com.jayy.world_splitter.section.SectionManager;
 import com.jayy.world_splitter.split.ChunkSplits;
+import com.jayy.world_splitter.split.Connectivity;
 import com.jayy.world_splitter.split.Split;
 
 import dev.ryanhcode.sable.companion.SableCompanion;
@@ -31,7 +32,7 @@ public class ServerPayloadHandler
             Player player = context.player();
             Level level = player.level();
             ResourceKey<Level> dimension = level.dimension();
-            if (!player.getMainHandItem().is(Items.SPLITTING_AXE.get()))
+            if (!player.getMainHandItem().is(WSItems.SPLITTING_AXE.get()))
             {
                 return;
             }
@@ -62,9 +63,9 @@ public class ServerPayloadHandler
                 if (split.containsAxis(axis))
                 {
                     Direction dir = Direction.fromAxisAndDirection(axis, Direction.AxisDirection.POSITIVE);
-                    if (Split.areAdjacentHitboxesTouchingForSplit(level,pos,dir))
+                    if (Connectivity.areAdjacentHitboxesTouchingForSplit(level,pos,dir))
                     {
-                        Long2ByteOpenHashMap map = chunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get());
+                        Long2ByteOpenHashMap map = chunk.getData(WSAttachments.SPLIT_MAP_ATTACHMENT.get());
 
                         boolean isSplitAlreadyPresent = ChunkSplits.hasSplit(map,split);
                         boolean dataUpdated = false;

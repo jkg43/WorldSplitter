@@ -14,7 +14,7 @@ import static net.minecraft.commands.Commands.literal;
 import org.apache.commons.lang3.mutable.MutableBoolean;
 
 @EventBusSubscriber (modid = WorldSplitter.MOD_ID)
-public class Commands
+public class WSCommands
 {
 
     public static MutableBoolean enabled = new MutableBoolean(true);

@@ -9,7 +9,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import static com.jayy.world_splitter.propagator.BFSTools.*;
 
-import com.jayy.world_splitter.index.Attachments;
+import com.jayy.world_splitter.index.WSAttachments;
 
 public class SupersectionChunkConnectivity
 {
@@ -32,9 +32,9 @@ public class SupersectionChunkConnectivity
                 ChunkAccess chunk = level.getChunkSource().getChunkNow(
                     supersectionPos.getX() * 4 + x,supersectionPos.getZ() * 4 + z);
 
-                if (chunk != null && chunk.hasData(Attachments.CHUNK_SECTION_DATA.get()))
+                if (chunk != null && chunk.hasData(WSAttachments.CHUNK_SECTION_DATA.get()))
                 {
-                    chunksData[index] = chunk.getData(Attachments.CHUNK_SECTION_DATA.get());
+                    chunksData[index] = chunk.getData(WSAttachments.CHUNK_SECTION_DATA.get());
                     loadedChunks |= (1 << index);
                 }
 //                    else

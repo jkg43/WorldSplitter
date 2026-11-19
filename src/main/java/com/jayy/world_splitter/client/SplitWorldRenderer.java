@@ -8,7 +8,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
-import com.jayy.world_splitter.index.Attachments;
+import com.jayy.world_splitter.index.WSAttachments;
 import com.jayy.world_splitter.split.Split;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -86,7 +86,7 @@ public class SplitWorldRenderer
                     continue;
                 }
 
-                Long2ByteOpenHashMap map = chunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get());
+                Long2ByteOpenHashMap map = chunk.getData(WSAttachments.SPLIT_MAP_ATTACHMENT.get());
 
                 map.forEach((pos,bitmask) -> {
                     for (Direction.Axis axis : Direction.Axis.values())
@@ -121,7 +121,7 @@ public class SplitWorldRenderer
             {
                 LevelChunk chunk = holder.getChunk();
 
-                Long2ByteOpenHashMap map = chunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get());
+                Long2ByteOpenHashMap map = chunk.getData(WSAttachments.SPLIT_MAP_ATTACHMENT.get());
 
                 map.forEach((pos,bitmask) -> {
                     for (Direction.Axis axis : Direction.Axis.values())

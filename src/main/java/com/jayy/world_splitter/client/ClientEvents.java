@@ -1,8 +1,8 @@
 package com.jayy.world_splitter.client;
 
 import com.jayy.world_splitter.WorldSplitter;
-import com.jayy.world_splitter.index.Attachments;
-import com.jayy.world_splitter.index.Items;
+import com.jayy.world_splitter.index.WSAttachments;
+import com.jayy.world_splitter.index.WSItems;
 import com.jayy.world_splitter.networking.SplitRequestPacket;
 import com.jayy.world_splitter.networking.SplitSyncPacket;
 import com.jayy.world_splitter.split.ChunkSplits;
@@ -49,7 +49,7 @@ public class ClientEvents
     {
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES)
         {
-            event.accept(Items.SPLITTING_AXE.get());
+            event.accept(WSItems.SPLITTING_AXE.get());
         }
     }
 
@@ -63,7 +63,7 @@ public class ClientEvents
 
         if (pending != null)
         {
-            Long2ByteOpenHashMap map = event.getChunk().getData(Attachments.SPLIT_MAP_ATTACHMENT.get());
+            Long2ByteOpenHashMap map = event.getChunk().getData(WSAttachments.SPLIT_MAP_ATTACHMENT.get());
             ResourceKey<Level> dimension = event.getChunk().getLevel().dimension();
             for (SplitSyncPacket s : pending)
             {
@@ -89,7 +89,7 @@ public class ClientEvents
         {
             ItemStack itemStack = event.getItemStack();
 
-            if (itemStack.is(Items.SPLITTING_AXE))
+            if (itemStack.is(WSItems.SPLITTING_AXE))
             {
                 if (SplitHighlightRenderer.splitHovered() && !SplitHighlightRenderer.existingSplitHighlighted(localPlayer.level()))
                 {

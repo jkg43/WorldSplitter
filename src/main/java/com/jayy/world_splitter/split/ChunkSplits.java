@@ -1,6 +1,6 @@
 package com.jayy.world_splitter.split;
 
-import com.jayy.world_splitter.index.Attachments;
+import com.jayy.world_splitter.index.WSAttachments;
 import com.jayy.world_splitter.networking.SplitSyncPacket;
 
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
@@ -41,7 +41,7 @@ public class ChunkSplits
         ChunkAccess chunk = level.getChunkSource().getChunkNow(cPos.x, cPos.z);
         if (chunk != null)
         {
-            Long2ByteOpenHashMap map = chunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get());
+            Long2ByteOpenHashMap map = chunk.getData(WSAttachments.SPLIT_MAP_ATTACHMENT.get());
             return ChunkSplits.hasSplit(map,split);
         }
         return false;
@@ -76,9 +76,9 @@ public class ChunkSplits
     {
         ChunkPos chunkPos = SectionPos.of(blockPos).chunk();
         ChunkAccess chunk = level.getChunkSource().getChunkNow(chunkPos.x, chunkPos.z);
-        if (chunk != null && chunk.hasData(Attachments.SPLIT_MAP_ATTACHMENT.get()))
+        if (chunk != null && chunk.hasData(WSAttachments.SPLIT_MAP_ATTACHMENT.get()))
         {
-            Long2ByteOpenHashMap splitMap = chunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get());
+            Long2ByteOpenHashMap splitMap = chunk.getData(WSAttachments.SPLIT_MAP_ATTACHMENT.get());
 
             long pos = blockPos.asLong();
 
@@ -113,9 +113,9 @@ public class ChunkSplits
         ChunkAccess negXChunk = (blockPos.getX() % 16 == 0) ? level.getChunkSource().getChunkNow(chunkPos.x-1, chunkPos.z) : chunk;
         ChunkAccess negZChunk = (blockPos.getZ() % 16 == 0) ? level.getChunkSource().getChunkNow(chunkPos.x, chunkPos.z-1) : chunk;
 
-        if (negXChunk != null && negXChunk.hasData(Attachments.SPLIT_MAP_ATTACHMENT.get()))
+        if (negXChunk != null && negXChunk.hasData(WSAttachments.SPLIT_MAP_ATTACHMENT.get()))
         {
-            Long2ByteOpenHashMap splitMap = negXChunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get());
+            Long2ByteOpenHashMap splitMap = negXChunk.getData(WSAttachments.SPLIT_MAP_ATTACHMENT.get());
             BlockPos negXBlockPos = blockPos.offset(-1, 0, 0);
             long negXPos = negXBlockPos.asLong();
             
@@ -125,9 +125,9 @@ public class ChunkSplits
             }
         }
 
-        if (negZChunk != null && negZChunk.hasData(Attachments.SPLIT_MAP_ATTACHMENT.get()))
+        if (negZChunk != null && negZChunk.hasData(WSAttachments.SPLIT_MAP_ATTACHMENT.get()))
         {
-            Long2ByteOpenHashMap splitMap = negZChunk.getData(Attachments.SPLIT_MAP_ATTACHMENT.get());
+            Long2ByteOpenHashMap splitMap = negZChunk.getData(WSAttachments.SPLIT_MAP_ATTACHMENT.get());
             BlockPos negZBlockPos = blockPos.offset(0, 0, -1);
             long negZPos = negZBlockPos.asLong();
             
@@ -142,7 +142,7 @@ public class ChunkSplits
     private static void removeInvalidSplit(Level level, Long2ByteOpenHashMap splitMap, BlockPos blockPos, Direction dir,
             ChunkPos chunkPos,ChunkAccess chunk)
     {
-        if (!Split.areAdjacentHitboxesTouchingForSplit(level, blockPos, dir))
+        if (!Connectivity.areAdjacentHitboxesTouchingForSplit(level, blockPos, dir))
         {
             Split split = new Split(blockPos.asLong(), (byte)(1 << dir.get3DDataValue()));
 
