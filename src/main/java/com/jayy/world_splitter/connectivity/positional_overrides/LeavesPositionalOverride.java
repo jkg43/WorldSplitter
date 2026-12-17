@@ -79,6 +79,10 @@ public class LeavesPositionalOverride implements PositionalOverride
                     posOverride |= dirMask(dir);
                 }
             }
+            else if (logMatches(adjacent, types))
+            {
+                posOverride |= dirMask(dir);
+            }
             else if (adjacent.getBlock() instanceof VineBlock)
             {
                 if (dir != Direction.UP && adjacent.getValue(VineBlock.PROPERTY_BY_DIRECTION.get(dir.getOpposite())))
