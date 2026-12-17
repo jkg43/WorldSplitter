@@ -1,0 +1,8 @@
+{
+    "required":true,
+    "package":"com.jayy.world_splitter.mixin",
+    "mixins": [
+        "LeavesBlockMixin",
+        "SubLevelHelperMixin"
+    ]
+}

@@ -20,15 +20,16 @@ import org.joml.Vector3i;
 import org.slf4j.Logger;
 
 import com.jayy.world_splitter.Config;
+import com.jayy.world_splitter.connectivity.Connectivity;
 import com.jayy.world_splitter.index.WSAttachments;
 import com.jayy.world_splitter.networking.SplitSyncPacket;
 import com.jayy.world_splitter.section.SectionData;
 import com.jayy.world_splitter.split.ChunkSplits;
-import com.jayy.world_splitter.split.Connectivity;
 import com.jayy.world_splitter.split.Split;
 import com.mojang.logging.LogUtils;
 
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
+import dev.ryanhcode.sable.companion.SableCompanion;
 import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.physics.config.block_properties.PhysicsBlockPropertyHelper;
 import it.unimi.dsi.fastutil.longs.Long2ByteMap.Entry;
@@ -43,6 +44,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -193,7 +195,7 @@ public class BFSPropagator
 //            LOGGER.info("Break seed {} has {} blocks after stepping",nextSeed.seedID,nextSeed.numBlocks());
 
             num++;
-            if (num > 128)
+            if (num > 512)
             {
                 LOGGER.warn("Too many seeds, stopping");
                 break;
@@ -258,6 +260,9 @@ public class BFSPropagator
 
         propagationID++;
 
+        ProfilerFiller profiler = level.getProfiler();
+
+        profiler.push("step frontiers");
 
         int numSteps = 0;
         while (numTerminatedSeeds != seedGroups.size())
@@ -316,6 +321,8 @@ public class BFSPropagator
             LOGGER.info("Completed propagation in {} steps",numSteps);
         }
 
+        profiler.pop();
+
         long propagationEndTime = System.nanoTime();
         double propagationDurationMS = (propagationEndTime - propagationStartTime) / 1_000_000.0;
 
@@ -327,6 +334,7 @@ public class BFSPropagator
 
         long disconnectStartTime = System.nanoTime();
 
+        profiler.push("disconnect frontiers");
         List<Integer> disconnectedSizes = disconnectFrontiers();
 
         if (!disconnectedSizes.isEmpty())
@@ -350,6 +358,8 @@ public class BFSPropagator
                 }
             }
         }
+        
+        profiler.pop();
     }
 
     private List<Integer> disconnectFrontiers()
@@ -365,21 +375,26 @@ public class BFSPropagator
             {
 //                LOGGER.info("Disconnecting frontier {} with seed ID {} and {} blocks",
 //                    frontier.frontierID,frontier.seedID,frontier.numBlocks());
-                int frontierSize = frontier.numBlocks();
-                disconnectedSizes.add(frontierSize);
-
                 ServerLevel serverLevel = (ServerLevel) level;
-
-                disconnectFrontier(serverLevel,this,frontier);
-
+                boolean success = disconnectFrontier(serverLevel,this,frontier);
+                if (success)
+                {
+                    int frontierSize = frontier.numBlocks();
+                    disconnectedSizes.add(frontierSize);
+                }
             }
         }
 
         return disconnectedSizes;
     }
 
-    private void disconnectFrontier(ServerLevel level, BFSPropagator propagator, BFSFrontier frontier)
+    private boolean disconnectFrontier(ServerLevel level, BFSPropagator propagator, BFSFrontier frontier)
     {
+
+        ProfilerFiller profiler = level.getProfiler();
+
+        profiler.push("gather blocks");
+
         MutableBlockPos minPos = new MutableBlockPos(Integer.MAX_VALUE,Integer.MAX_VALUE,Integer.MAX_VALUE);
         MutableBlockPos maxPos = new MutableBlockPos(Integer.MIN_VALUE,Integer.MIN_VALUE,Integer.MIN_VALUE);
         List<BlockPos> blocks = new ArrayList<>(frontier.numBlocks());
@@ -417,23 +432,36 @@ public class BFSPropagator
             }
         );
 
+        profiler.pop();
+
         if (blocks.size() == 0)
         {
             LOGGER.warn("Attempted to assemble a structure with no blocks");
-            return;
+            return false;
         }
         if (totalMass.getValue() == 0.0)
         {
             LOGGER.warn("Attempted to assemble a no mass structure with {} blocks",blocks.size());
-            return;
+            return false;
         }
+
+        profiler.push("assemble blocks");
 
         BoundingBox3i bounds = new BoundingBox3i(minPos,maxPos);
 
         Vector3i center = bounds.center(new Vector3i());
         BlockPos anchor = new BlockPos(center.x,center.y,center.z);
 
+        if (SableCompanion.INSTANCE.isInPlotGrid(level, anchor) && SableCompanion.INSTANCE.getContaining(level, anchor) == null)
+        {
+            LOGGER.error("Attempted to assemble a structure within a non existent sublevel at {},{},{}",
+                anchor.getX(),anchor.getY(),anchor.getZ());
+            return false;
+        }
+
         SubLevelAssemblyHelper.assembleBlocks(level,anchor,blocks,bounds);
+
+        profiler.popPush("remove splits");
 
 
         // remove any splits that are now invalid
@@ -490,6 +518,9 @@ public class BFSPropagator
             }
         }
 
+        profiler.pop();
+
+        return true;
     }
 
 
@@ -510,32 +541,30 @@ public class BFSPropagator
                     ChunkAccess chunk = level.getChunkSource().getChunkNow(
                         supersectionPos.getX() * 4 + sectionPos.getX(),
                         supersectionPos.getZ() * 4 + sectionPos.getZ());
-                    if (chunk == null)
+                    if (chunk != null)
                     {
-                        continue;
-                    }
+                        BlockPos sectionBlockPos = supersectionBlockPos.offset(sectionPos.multiply(16));
 
-                    BlockPos sectionBlockPos = supersectionBlockPos.offset(sectionPos.multiply(16));
-
-                    long activeClusters = section.getActiveClusters();
-                    while (activeClusters != 0)
-                    {
-                        int clusterIndex = Long.numberOfTrailingZeros(activeClusters);
-                        long cluster = section.blocks[frontier.getActiveOffset() + clusterIndex];
-                        Vec3i clusterPos = get4x4x4PosFromIndex(clusterIndex);
-                        BlockPos clusterBlockPos = sectionBlockPos.offset(clusterPos.multiply(4));
-                        while (cluster != 0)
+                        long activeClusters = section.getActiveClusters();
+                        while (activeClusters != 0)
                         {
-                            int blockIndex = Long.numberOfTrailingZeros(cluster);
-                            long blockMask = 1L << blockIndex;
-                            BlockPos blockPos = clusterBlockPos.offset(get4x4x4PosFromIndex(blockIndex));
+                            int clusterIndex = Long.numberOfTrailingZeros(activeClusters);
+                            long cluster = section.blocks[frontier.getActiveOffset() + clusterIndex];
+                            Vec3i clusterPos = get4x4x4PosFromIndex(clusterIndex);
+                            BlockPos clusterBlockPos = sectionBlockPos.offset(clusterPos.multiply(4));
+                            while (cluster != 0)
+                            {
+                                int blockIndex = Long.numberOfTrailingZeros(cluster);
+                                long blockMask = 1L << blockIndex;
+                                BlockPos blockPos = clusterBlockPos.offset(get4x4x4PosFromIndex(blockIndex));
 
-                            action.accept(blockPos,chunk);
+                                action.accept(blockPos,chunk);
 
-                            cluster &= ~blockMask;
+                                cluster &= ~blockMask;
+                            }
+
+                            activeClusters &= ~(1L << clusterIndex);
                         }
-
-                        activeClusters &= ~(1L << clusterIndex);
                     }
 
                     activeSections &= ~(1L << sectionIndex);

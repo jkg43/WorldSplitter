@@ -1,18 +1,20 @@
 package com.jayy.world_splitter.section;
 
-import static com.jayy.world_splitter.split.Connectivity.NEG_X_BIT;
-import static com.jayy.world_splitter.split.Connectivity.NEG_Y_BIT;
-import static com.jayy.world_splitter.split.Connectivity.NEG_Z_BIT;
-import static com.jayy.world_splitter.split.Connectivity.NON_EMPTY_BIT;
-import static com.jayy.world_splitter.split.Connectivity.POS_X_BIT;
-import static com.jayy.world_splitter.split.Connectivity.POS_Y_BIT;
-import static com.jayy.world_splitter.split.Connectivity.POS_Z_BIT;
-import static com.jayy.world_splitter.split.Connectivity.STATIC_BIT;
-import static com.jayy.world_splitter.split.Connectivity.computeConnectivity;
+import static com.jayy.world_splitter.connectivity.Connectivity.NEG_X_BIT;
+import static com.jayy.world_splitter.connectivity.Connectivity.NEG_Y_BIT;
+import static com.jayy.world_splitter.connectivity.Connectivity.NEG_Z_BIT;
+import static com.jayy.world_splitter.connectivity.Connectivity.NON_EMPTY_BIT;
+import static com.jayy.world_splitter.connectivity.Connectivity.POS_X_BIT;
+import static com.jayy.world_splitter.connectivity.Connectivity.POS_Y_BIT;
+import static com.jayy.world_splitter.connectivity.Connectivity.POS_Z_BIT;
+import static com.jayy.world_splitter.connectivity.Connectivity.STATIC_BIT;
+import static com.jayy.world_splitter.connectivity.positional_overrides.PositionalOverrideType.NONE;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.LongStream;
 
+import com.jayy.world_splitter.connectivity.Connectivity;
 import com.jayy.world_splitter.index.WSAttachments;
 import com.jayy.world_splitter.section.ChunkSectionBitDataCache.SectionBitData;
 import com.mojang.serialization.Codec;
@@ -27,6 +29,7 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.BitStorage;
+import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -37,7 +40,7 @@ Stores connectivity data for a given section (16x16x16 aligned region of blocks,
 */
 public class SectionData
 {
-    private static final int NUM_CLUSTERS = 64;
+    public static final int NUM_CLUSTERS = 64;
     /*
     4 longs per cluster
      - nonAir: which blocks are not air
@@ -95,8 +98,18 @@ public class SectionData
 
     private static final IdMapper<BlockState> registry = Block.BLOCK_STATE_REGISTRY;
 
+    // stores the shapes per block state, independent of position
+    // only used internally
     private byte[] shapes = null;
     private Int2ByteOpenHashMap globalPaletteShapeMap = null;
+
+    // shape overrides that depend on position, not just block state
+    // one entry for each block in the section
+    // stored as 2 packed bytes, the lower is for positive connectivity, the upper for negative
+    // only used internally
+    private short[] positionalOverrides = null;
+
+
     // masks for selecting certain blocks within a cluster
     public static final long POS_X_FACE_MASK,POS_Y_FACE_MASK,POS_Z_FACE_MASK,
         NEG_X_FACE_MASK,NEG_Y_FACE_MASK,NEG_Z_FACE_MASK;
@@ -152,8 +165,16 @@ public class SectionData
 
     public SectionData(ServerLevel level,ChunkAccess chunk, LevelChunkSection chunkSection, SectionPos sectionPos, boolean hasOnlyAir)
     {
+        ProfilerFiller profiler = level.getProfiler();
+        profiler.push("new SectionData");
+
+        profiler.push("compute initial data");
+
         SectionBitData sectionBitData = hasOnlyAir ? null : ChunkSectionBitDataCache.getSectionBitData(level,chunkSection,sectionPos);
-        computeInitialData(level, sectionBitData, hasOnlyAir);
+        computeInitialData(level, chunkSection, sectionPos.origin(), sectionBitData, hasOnlyAir);
+
+        profiler.popPush("compute connectivity");
+
         if (chunk.hasData(WSAttachments.SPLIT_MAP_ATTACHMENT.get()))
         {
             compute(sectionBitData,chunk.getData(WSAttachments.SPLIT_MAP_ATTACHMENT.get()),sectionPos.origin());
@@ -162,6 +183,8 @@ public class SectionData
         {
             compute(sectionBitData,null,sectionPos.origin());
         }
+        profiler.pop();
+        profiler.pop();
     }
     public SectionData(long[] data, long[] negXBorderData, long[] negYBorderData, long[] negZBorderData, long[] staticBlocks)
     {
@@ -173,7 +196,7 @@ public class SectionData
     }
 
 
-    public void computeInitialData(ServerLevel level, SectionBitData sectionBitData, boolean hasOnlyAir)
+    public void computeInitialData(ServerLevel level, LevelChunkSection section, BlockPos sectionOrigin, SectionBitData sectionBitData, boolean hasOnlyAir)
     {
         if (hasOnlyAir)
         {
@@ -195,29 +218,58 @@ public class SectionData
             staticBlocks = new long[NUM_CLUSTERS];
         }
 
+        ProfilerFiller profiler = level.getProfiler();
+
+        boolean computePositionalOverrides = false;
+
         switch (sectionBitData.paletteType())
         {
             case SINGLE -> {
                 shapes = new byte[1];
                 BlockState block = sectionBitData.states()[0];
-                shapes[0] = computeConnectivity(level, block);
+                shapes[0] = Connectivity.computeConnectivity(level, block);
+                if (Connectivity.mightHavePositionalOverrides(List.of(block)))
+                {
+                    computePositionalOverrides = true;
+                }
             }
             case LINEAR_OR_HASH -> {
                 int numStates = sectionBitData.states().length;
                 shapes = new byte[numStates];
                 for (int i = 0; i < numStates; i++)
                 {
-                    shapes[i] = computeConnectivity(level,sectionBitData.states()[i]);
+                    shapes[i] = Connectivity.computeConnectivity(level,sectionBitData.states()[i]);
+                }
+                if (Connectivity.mightHavePositionalOverrides(List.of(sectionBitData.states())))
+                {
+                    computePositionalOverrides = true;
                 }
             }
             case GLOBAL -> {
                 globalPaletteShapeMap = new Int2ByteOpenHashMap();
+                boolean mightHavePositionalOverride = false;
                 for (int i = 0; i < 16 * 16 * 16; i++)
                 {
-                    globalPaletteShapeMap.computeIfAbsent(sectionBitData.storage().get(i),
-                        id -> computeConnectivity(level,registry.byId(id)));
+                    int id = sectionBitData.storage().get(i);
+                    BlockState block = registry.byId(id);
+                    globalPaletteShapeMap.computeIfAbsent(id,k -> Connectivity.computeConnectivity(level,block));
+                    if (!mightHavePositionalOverride && Connectivity.getPositionalOverrideType(block) != NONE)
+                    {
+                        mightHavePositionalOverride = true;
+                    }
+                }
+                if (mightHavePositionalOverride)
+                {
+                    computePositionalOverrides = true;
                 }
             }
+        }
+
+        if (computePositionalOverrides)
+        {
+            profiler.push("compute positional overrides");
+            positionalOverrides = Connectivity.computePositionalOverrides(level, section, sectionOrigin);
+            profiler.pop();
         }
     }
 
@@ -230,7 +282,7 @@ public class SectionData
         this.staticBlocks = newSection.getStaticBlocks();
     }
 
-    private void compute(SectionBitData sectionBitData,Long2ByteMap splitMap,Vec3i sectionOrigin)
+    private void compute(SectionBitData sectionBitData,Long2ByteMap splitMap,BlockPos sectionOrigin)
     {
         if (hasOnlyAir())
         {
@@ -240,18 +292,24 @@ public class SectionData
         computeInitialConnectivity(sectionBitData,splitMap,sectionOrigin);
         connectClusterInternals();
 
-        negCon = null; // get rid of working array
+        // get rid of internal arrays
+        negCon = null;
+        shapes = null;
+        globalPaletteShapeMap = null;
+        positionalOverrides = null;
     }
 
-    private void computeInitialConnectivity(SectionBitData sectionBitData,Long2ByteMap splitMap,Vec3i sectionOrigin)
+    private void computeInitialConnectivity(SectionBitData sectionBitData,Long2ByteMap splitMap,BlockPos sectionOrigin)
     {
-        int x = 0;
-        int y = 0;
-        int z = 0;
         boolean anyStatic = false;
         BitStorage storage = sectionBitData.storage();
+        
         for (int index = 0; index < 16 * 16 * 16; index++) // index of block within section
         {
+            int x = index & 15;
+            int z = (index >> 4) & 15;
+            int y = (index >> 8) & 15;
+
             int clusterIndex = getIndexInCluster(x >> 2, y >> 2, z >> 2); // index of cluster within section
             int blockIndex = getIndexInCluster(x & 3, y & 3, z & 3); // index of block within cluster
             byte shape = switch (sectionBitData.paletteType())
@@ -265,15 +323,29 @@ public class SectionData
             int worldy = sectionOrigin.getY() + y;
             int worldz = sectionOrigin.getZ() + z;
             long blockPos = BlockPos.asLong(worldx, worldy, worldz);
-            
-            if (splitMap != null && splitMap.containsKey(blockPos))
-            {
-                shape &= ~splitMap.get(blockPos);
-            }
 
             long blockMask = 1L << blockIndex;
             int clusterOffset = clusterIndex * LONGS_PER_CLUSTER;
             int negClusterOffset = clusterIndex * NUM_NEG_CON_LONGS;
+
+            if (positionalOverrides != null)
+            {
+                short override = positionalOverrides[index];
+                if (override != 0)
+                {
+                    byte posOverride = (byte)(override & 0xFF);
+                    byte negOverride = (byte)((override >> 8) & 0xFF);
+
+                    shape |= posOverride;
+                    shape &= ~negOverride;
+                }
+            }
+
+
+            if (splitMap != null && splitMap.containsKey(blockPos))
+            {
+                shape &= ~splitMap.get(blockPos);
+            }
 
             // updates the longs based on the shape bitmask
             // the minus sign converts 1 to a mask of all 1s and leaves 0 as all 0s
@@ -289,19 +361,6 @@ public class SectionData
             {
                 anyStatic = true;
                 staticBlocks[clusterIndex] |= blockMask;
-            }
-
-
-            x++;
-            if (x == 16)
-            {
-                z++;
-                x = 0;
-            }
-            if (z == 16)
-            {
-                y++;
-                z = 0;
             }
         }
 

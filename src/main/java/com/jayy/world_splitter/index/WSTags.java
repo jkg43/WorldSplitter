@@ -24,8 +24,15 @@ public class WSTags
         ResourceLocation.fromNamespaceAndPath(WorldSplitter.MOD_ID, "connect_facing")
     );
 
-        public static final TagKey<Block> CONNECT_FACING_SIDES = TagKey.create(
+    public static final TagKey<Block> CONNECT_FACING_SIDES = TagKey.create(
         Registries.BLOCK,
         ResourceLocation.fromNamespaceAndPath(WorldSplitter.MOD_ID, "connect_facing_sides")
     );
+
+    public static final TagKey<Block> DISCONNECT_HORIZONTAL_SIDES = TagKey.create(
+        Registries.BLOCK,
+        ResourceLocation.fromNamespaceAndPath(WorldSplitter.MOD_ID, "disconnect_horizontal_sides")
+    );
+    
+    
 }

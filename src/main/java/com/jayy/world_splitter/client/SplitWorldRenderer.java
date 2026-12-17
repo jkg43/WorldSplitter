@@ -1,8 +1,10 @@
 package com.jayy.world_splitter.client;
 
+import static net.minecraft.core.Direction.AxisDirection.NEGATIVE;
+import static net.minecraft.core.Direction.AxisDirection.POSITIVE;
+
 import java.util.Collection;
 
-import org.joml.Matrix4f;
 import org.joml.Quaterniondc;
 import org.joml.Quaternionf;
 import org.joml.Vector3dc;
@@ -12,6 +14,7 @@ import com.jayy.world_splitter.index.WSAttachments;
 import com.jayy.world_splitter.split.Split;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.PoseStack.Pose;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 
@@ -29,6 +32,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Direction.Axis;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -60,7 +64,7 @@ public class SplitWorldRenderer
     private static final float P = 0.0625f; // size of 1 pixel
     public static void onRenderLevelStage(RenderLevelStageEvent event)
     {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS)
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_WEATHER)
         {
             return;
         }
@@ -197,103 +201,84 @@ public class SplitWorldRenderer
         }
 
 
-        Matrix4f matrix = pose.last().pose();
-        float t = 2.0f * P; // Thickness
+        Pose p = pose.last();
+        float t = 2.0f * P; // Max thickness
         float o = 0.001f; // Z-fight offset
 
         for (AABB box : shape.toAabbs())
         {
             // use different offset for each direction to prevent fighting
-            renderRing(matrix, buffer, box, splitSide, t, o + splitSide.get3DDataValue() * o * 0.01f);
+            renderRing(p, buffer, box, splitSide, t, o + splitSide.get3DDataValue() * o * 0.01f);
         }
     }
 
-    private static void renderRing(Matrix4f matrix, VertexConsumer buffer, AABB box, Direction side, float length, float o) {
-        float minX = (float)box.minX - o, maxX = (float)box.maxX + o;
-        float minY = (float)box.minY - o, maxY = (float)box.maxY + o;
-        float minZ = (float)box.minZ - o, maxZ = (float)box.maxZ + o;
+    private static void renderRing(Pose p, VertexConsumer buffer, AABB box, Direction side, float maxLength, float o)
+    {
+        Vector3f min = convert(box.getMinPosition().subtract(o,o,o));
+        Vector3f max = convert(box.getMaxPosition().add(o,o,o));
+        
+        Axis axis = side.getAxis();
 
-        Direction dir = side.getOpposite();
+        int a1 = axis.ordinal();
+        int a2 = (a1 + 1) % 3;
+        int a3 = (a1 + 2) % 3;
 
-        switch (side) {
-            case UP -> {
-                if (box.maxY < 0.9) return;
-                float y = (float)box.maxY;
-                drawEdge(matrix, buffer, new Vector3f(minX, y, (float)box.minZ - o), new Vector3f(maxX, y, (float)box.minZ - o), dir, length);
-                drawEdge(matrix, buffer, new Vector3f(minX, y, (float)box.maxZ + o), new Vector3f(maxX, y, (float)box.maxZ + o), dir, length);
-                drawEdge(matrix, buffer, new Vector3f((float)box.minX - o, y, minZ), new Vector3f((float)box.minX - o, y, maxZ), dir, length);
-                drawEdge(matrix, buffer, new Vector3f((float)box.maxX + o, y, minZ), new Vector3f((float)box.maxX + o, y, maxZ), dir, length);
-            }
-            case DOWN -> {
-                if (box.minY > 0.1) return;
-                float y = (float)box.minY;
-                drawEdge(matrix, buffer, new Vector3f(minX, y, (float)box.minZ - o), new Vector3f(maxX, y, (float)box.minZ - o), dir, length);
-                drawEdge(matrix, buffer, new Vector3f(minX, y, (float)box.maxZ + o), new Vector3f(maxX, y, (float)box.maxZ + o), dir, length);
-                drawEdge(matrix, buffer, new Vector3f((float)box.minX - o, y, minZ), new Vector3f((float)box.minX - o, y, maxZ), dir, length);
-                drawEdge(matrix, buffer, new Vector3f((float)box.maxX + o, y, minZ), new Vector3f((float)box.maxX + o, y, maxZ), dir, length);
-            }
-            case NORTH -> {
-                if (box.minZ > 0.1) return;
-                float z = (float)box.minZ;
-                drawEdge(matrix, buffer, new Vector3f(minX, (float)box.maxY + o, z), new Vector3f(maxX, (float)box.maxY + o, z), dir, length);
-                drawEdge(matrix, buffer, new Vector3f(minX, (float)box.minY - o, z), new Vector3f(maxX, (float)box.minY - o, z), dir, length);
-                drawEdge(matrix, buffer, new Vector3f((float)box.minX - o, minY, z), new Vector3f((float)box.minX - o, maxY, z), dir, length);
-                drawEdge(matrix, buffer, new Vector3f((float)box.maxX + o, minY, z), new Vector3f((float)box.maxX + o, maxY, z), dir, length);
-            }
-            case SOUTH -> {
-                if (box.maxZ < 0.9) return;
-                float z = (float)box.maxZ;
-                drawEdge(matrix, buffer, new Vector3f(minX, (float)box.maxY + o, z), new Vector3f(maxX, (float)box.maxY + o, z), dir, length);
-                drawEdge(matrix, buffer, new Vector3f(minX, (float)box.minY - o, z), new Vector3f(maxX, (float)box.minY - o, z), dir, length);
-                drawEdge(matrix, buffer, new Vector3f((float)box.minX - o, minY, z), new Vector3f((float)box.minX - o, maxY, z), dir, length);
-                drawEdge(matrix, buffer, new Vector3f((float)box.maxX + o, minY, z), new Vector3f((float)box.maxX + o, maxY, z), dir, length);
-            }
-            case WEST -> {
-                if (box.minX > 0.1) return;
-                float x = (float)box.minX;
-                drawEdge(matrix, buffer, new Vector3f(x, (float)box.maxY + o, minZ), new Vector3f(x, (float)box.maxY + o, maxZ), dir, length);
-                drawEdge(matrix, buffer, new Vector3f(x, (float)box.minY - o, minZ), new Vector3f(x, (float)box.minY - o, maxZ), dir, length);
-                drawEdge(matrix, buffer, new Vector3f(x, minY, (float)box.minZ - o), new Vector3f(x, maxY, (float)box.minZ - o), dir, length);
-                drawEdge(matrix, buffer, new Vector3f(x, minY, (float)box.maxZ + o), new Vector3f(x, maxY, (float)box.maxZ + o), dir, length);
-            }
-            case EAST -> {
-                if (box.maxX < 0.9) return;
-                float x = (float)box.maxX;
-                drawEdge(matrix, buffer, new Vector3f(x, (float)box.maxY + o, minZ), new Vector3f(x, (float)box.maxY + o, maxZ), dir, length);
-                drawEdge(matrix, buffer, new Vector3f(x, (float)box.minY - o, minZ), new Vector3f(x, (float)box.minY - o, maxZ), dir, length);
-                drawEdge(matrix, buffer, new Vector3f(x, minY, (float)box.minZ - o), new Vector3f(x, maxY, (float)box.minZ - o), dir, length);
-                drawEdge(matrix, buffer, new Vector3f(x, minY, (float)box.maxZ + o), new Vector3f(x, maxY, (float)box.maxZ + o), dir, length);
-            }
+        if ((side.getAxisDirection() == POSITIVE && max.get(a1) < 0.9) || 
+            (side.getAxisDirection() == NEGATIVE && min.get(a1) > 0.1))
+        {
+            return;
         }
+
+        float axisEdge = side.getAxisDirection() == POSITIVE ? 1.0f : 0.0f;
+        Vector3f axisVec = new Vector3f().setComponent(a1, axisEdge);
+
+        Vector3f p1 = new Vector3f(axisVec).setComponent(a2, min.get(a2)).setComponent(a3, min.get(a3));
+        Vector3f p2 = new Vector3f(axisVec).setComponent(a2, max.get(a2)).setComponent(a3, min.get(a3));
+        Vector3f p3 = new Vector3f(axisVec).setComponent(a2, max.get(a2)).setComponent(a3, max.get(a3));
+        Vector3f p4 = new Vector3f(axisVec).setComponent(a2, min.get(a2)).setComponent(a3, max.get(a3));
+
+        Direction opp = side.getOpposite();
+
+        float length = Math.min(maxLength,(float)(max.get(a1)-min.get(a1)));
+
+        drawEdge(p, buffer, p1, p2, opp, length);
+        drawEdge(p, buffer, p2, p3, opp, length);
+        drawEdge(p, buffer, p3, p4, opp, length);
+        drawEdge(p, buffer, p4, p1, opp, length);
+        drawFace(p, buffer, p1, p2, p3, p4);
     }
-    private static void drawEdge(Matrix4f matrix, VertexConsumer buffer, Vector3f p1, Vector3f p2, Direction normalDir, float length) {
-        float x3 = p2.x() + (normalDir.getStepX() * length);
-        float y3 = p2.y() + (normalDir.getStepY() * length);
-        float z3 = p2.z() + (normalDir.getStepZ() * length);
 
-        float x4 = p1.x() + (normalDir.getStepX() * length);
-        float y4 = p1.y() + (normalDir.getStepY() * length);
-        float z4 = p1.z() + (normalDir.getStepZ() * length);
 
-        buffer.addVertex(matrix, p1.x(), p1.y(), p1.z())
-            .setColor(0,0,0,255)
+    private static void drawEdge(Pose p, VertexConsumer buffer, Vector3f p1, Vector3f p2, Direction edgeDir, float length)
+    {
+        Vector3f p3 = new Vector3f(p2).add(edgeDir.step().mul(length));
+        Vector3f p4 = new Vector3f(p1).add(edgeDir.step().mul(length));
+
+        addV(p,buffer,p1,0.0f,0.0f,0.0f,1.0f);
+        addV(p,buffer,p2,0.0f,0.0f,0.0f,1.0f);
+        addV(p,buffer,p3,0.0f,0.0f,0.0f,0.0f);
+        addV(p,buffer,p4,0.0f,0.0f,0.0f,0.0f);
+    }
+
+    private static void drawFace(Pose p, VertexConsumer buffer, Vector3f p1, Vector3f p2, Vector3f p3, Vector3f p4)
+    {
+        addV(p,buffer,p1,0.0f,0.0f,0.0f,1.0f);
+        addV(p,buffer,p2,0.0f,0.0f,0.0f,1.0f);
+        addV(p,buffer,p3,0.0f,0.0f,0.0f,1.0f);
+        addV(p,buffer,p4,0.0f,0.0f,0.0f,1.0f);
+    }
+
+    private static void addV(Pose p, VertexConsumer buffer, Vector3f pos, float r, float g, float b, float a)
+    {
+        buffer.addVertex(p,pos)
+            .setColor(r,g,b,a)
             .setUv(15, 15)
             .setUv2(15, 15)
-            .setNormal(normalDir.getStepX(),normalDir.getStepY(),normalDir.getStepZ());
-        buffer.addVertex(matrix, p2.x(), p2.y(), p2.z())
-            .setColor(0,0,0,255)
-            .setUv(15, 15)
-            .setUv2(15, 15)
-            .setNormal(normalDir.getStepX(),normalDir.getStepY(),normalDir.getStepZ());
-        buffer.addVertex(matrix, x3, y3, z3)
-            .setColor(0,0,0,0)
-            .setUv(15, 15)
-            .setUv2(15, 15)
-            .setNormal(normalDir.getStepX(),normalDir.getStepY(),normalDir.getStepZ());
-        buffer.addVertex(matrix, x4, y4, z4)
-            .setColor(0,0,0,0)
-            .setUv(15, 15)
-            .setUv2(15, 15)
-            .setNormal(normalDir.getStepX(),normalDir.getStepY(),normalDir.getStepZ());
+            .setNormal(0,1,0);
+    }
+
+    private static Vector3f convert(Vec3 v)
+    {
+        return new Vector3f((float)v.x,(float)v.y,(float)v.z);
     }
 }

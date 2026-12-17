@@ -1,12 +1,12 @@
 package com.jayy.world_splitter.server;
 
+import com.jayy.world_splitter.connectivity.Connectivity;
 import com.jayy.world_splitter.index.WSAttachments;
 import com.jayy.world_splitter.index.WSItems;
 import com.jayy.world_splitter.networking.SplitRequestPacket;
 import com.jayy.world_splitter.networking.SplitSyncPacket;
 import com.jayy.world_splitter.section.SectionManager;
 import com.jayy.world_splitter.split.ChunkSplits;
-import com.jayy.world_splitter.split.Connectivity;
 import com.jayy.world_splitter.split.Split;
 
 import dev.ryanhcode.sable.companion.SableCompanion;

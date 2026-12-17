@@ -1,0 +1,9 @@
+{
+    "logs": [
+        "minecraft:mangrove_log",
+        "minecraft:mangrove_wood"
+    ],
+    "leaves": [
+        "minecraft:mangrove_leaves"
+    ]
+}

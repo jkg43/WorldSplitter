@@ -1,0 +1,10 @@
+{
+    "logs": [
+        "minecraft:oak_log",
+        "minecraft:oak_wood"
+    ],
+    "leaves": [
+        "minecraft:azalea_leaves",
+        "minecraft:flowering_azalea_leaves"
+    ]
+}

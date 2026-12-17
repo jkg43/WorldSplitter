@@ -65,8 +65,9 @@ public class BFSSection
     {
         if (sectionData == null)
         {
-            frontier.isStatic = true;
-//                        LOGGER.info("Marking frontier {} as static due to unloaded section {}",frontierID,sectionIndex);
+            // frontier.isStatic = true;
+            // WorldSplitter.LOGGER.info("Marking frontier {} as static due to unloaded section {} at {}",
+            //     frontier.frontierID,sectionIndex,get4x4x4PosFromIndex(sectionIndex));
             return;
         }
         if (activeClusters == 0 || sectionData.hasOnlyAir())

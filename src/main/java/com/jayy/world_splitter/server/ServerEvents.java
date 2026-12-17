@@ -3,6 +3,7 @@ package com.jayy.world_splitter.server;
 import org.slf4j.Logger;
 
 import com.jayy.world_splitter.WorldSplitter;
+import com.jayy.world_splitter.connectivity.LeavesBlockCallback;
 import com.jayy.world_splitter.index.WSAttachments;
 import com.jayy.world_splitter.networking.SplitSyncPacket;
 import com.jayy.world_splitter.section.SectionManager;
@@ -52,10 +53,12 @@ public class ServerEvents
     @SubscribeEvent
     public static void onPostLevelTick(LevelTickEvent.Post event)
     {
-        if (!(event.getLevel() instanceof ServerLevel serverLevel))
+        if (!(event.getLevel() instanceof ServerLevel serverLevel) || event.getLevel().isDebug())
         {
             return;
         }
+
+        LeavesBlockCallback.breakLeaves(serverLevel);
 
         SectionManager.postLevelTick(serverLevel);
     }

@@ -7,11 +7,14 @@ import com.jayy.world_splitter.propagator.BFSPropagator;
 import com.jayy.world_splitter.split.ChunkSplits;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.logging.LogUtils;
+
+import dev.ryanhcode.sable.companion.SableCompanion;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -67,9 +70,14 @@ public class SectionManager
 
     public static void postLevelTick(ServerLevel level)
     {
+        ProfilerFiller profiler = level.getProfiler();
+        profiler.push("WS postLevelTick");
+
         Set<ChunkPos> newChunks = CHUNK_INITIALIZATION_MAP.computeIfAbsent(level.dimension(),k -> ConcurrentHashMap.newKeySet());
 
+        profiler.push("WS init chunks");
         initializeChunks(level,newChunks);
+        profiler.pop();
 
         Map<ChunkPos,Set<Integer>> dirtyMap = DIRTY_SECTIONS.computeIfAbsent(
             level.dimension(),k -> new ConcurrentHashMap<>());
@@ -82,22 +90,26 @@ public class SectionManager
 
             newSections.clear();
 
+            profiler.push("WS compute new sections");
             computeNewDirtySectionData(level,dirtyMap,newSections);
+            profiler.pop();
 
             dirtyMap.clear();
 
             if (WSCommands.enabled.booleanValue())
             {
+                profiler.push("WS propagation");
                 runBreakPropagation(level,newSections,propagator);
+                profiler.pop();
             }
 
         }
 
+        profiler.pop();
     }
 
     private static void initializeChunks(ServerLevel level,Set<ChunkPos> newChunks)
     {
-
         if (newChunks.isEmpty())
         {
             return;
@@ -112,6 +124,33 @@ public class SectionManager
             if (chunk == null)
             {
                 continue;
+            }
+
+            // don't compute connectivity if there is an unloaded chunk within 2 chunks
+            // unless it's in a sublevel
+            boolean inSublevel = SableCompanion.INSTANCE.isInPlotGrid(level, chunkPos);
+            if (!inSublevel)
+            {
+                boolean anyChunksUnloaded = false;
+                for (int x = -2; x <= 2; x++)
+                {
+                    for (int z = -2; z <= 2; z++)
+                    {
+                        if (!level.getChunkSource().hasChunk(chunkPos.x+x, chunkPos.z+z))
+                        {
+                            anyChunksUnloaded = true;
+                            break;
+                        }
+                    }
+                    if (anyChunksUnloaded)
+                    {
+                        break;
+                    }
+                }
+                if (anyChunksUnloaded)
+                {
+                    continue;
+                }
             }
 
             if (chunk.hasData(WSAttachments.CHUNK_SECTION_DATA.get()))
@@ -184,9 +223,12 @@ public class SectionManager
             return;
         }
 
+        ProfilerFiller profiler = level.getProfiler();
+
 //        long startTime = System.nanoTime();
 
         // compute seed groups using the old data
+        profiler.push("add updated sections");
         for (var chunkPair : newSections)
         {
             ChunkPos chunkPos = chunkPair.getFirst();
@@ -195,6 +237,8 @@ public class SectionManager
                 propagator.addUpdatedSection(chunkPos,sectionPair.getFirst(),sectionPair.getSecond());
             }
         }
+
+        profiler.popPush("compute seed groups pre");
 
         propagator.computeSeedGroupsPreUpdate();
 
@@ -215,10 +259,15 @@ public class SectionManager
             }
         }
 
+        profiler.popPush("compute seed groups post");
+
         propagator.computeSeedGroupsPostUpdate();
+
+        profiler.popPush("run propagation");
 
         propagator.runPropagation();
 
+        profiler.pop();
 
 //        long endTime = System.nanoTime();
 //        double durationMS = (endTime - startTime) / 1_000_000.0;

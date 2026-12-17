@@ -32,3 +32,6 @@ type="required"
 versionRange = "[${sable_version},)"
 ordering = "NONE"
 side = "BOTH"
+
+[[mixins]]
+config="${mod_id}.mixins.json"

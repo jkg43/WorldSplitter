@@ -1,19 +1,26 @@
-package com.jayy.world_splitter.split;
+package com.jayy.world_splitter.connectivity;
 
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
 
 import com.jayy.world_splitter.compat.directional.DirectionalBlockCompat;
+import com.jayy.world_splitter.connectivity.positional_overrides.PositionalOverrideType;
 import com.jayy.world_splitter.index.WSTags;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.SculkVeinBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class Connectivity
@@ -91,6 +98,14 @@ public class Connectivity
                 connectivity |= (byte)0b00111100;
             }
         }
+        if (block.is(WSTags.DISCONNECT_HORIZONTAL_SIDES))
+        {
+            connectivity |= (byte)0b00111100;
+        }
+        if (block.getBlock() instanceof SculkVeinBlock)
+        {
+            connectivity |= BlockStateOverrides.sculkVeinNegOverride(block);
+        }
         
         return connectivity;
     }
@@ -101,6 +116,13 @@ public class Connectivity
         BlockState originalBlock = level.getBlockState(pos);
         BlockPos adjacentPos = pos.relative(direction);
         BlockState adjacentBlock = level.getBlockState(adjacentPos);
+
+        // only allow splits between blocks with collision
+        if (originalBlock.getCollisionShape(level, pos).isEmpty() ||
+            adjacentBlock.getCollisionShape(level, adjacentPos).isEmpty())
+        {
+            return false;
+        }
 
         byte originalConnectivity = computeConnectivity(level, originalBlock);
         byte adjacentConnectivity = computeConnectivity(level, adjacentBlock);
@@ -133,7 +155,7 @@ public class Connectivity
 
      potential other method: use a dummy block getter that just always returns null
 
- */
+    */
     private static final BlockPos dummyPos = new BlockPos(0,-10000,0);
     public static byte computeConnectivity(Level level,BlockState block)
     {
@@ -167,5 +189,63 @@ public class Connectivity
         {
             return 0;
         }
+    }
+
+
+
+    public static boolean mightHavePositionalOverrides(Collection<BlockState> palette)
+    {
+        for (BlockState block : palette)
+        {
+            if (getPositionalOverrideType(block) != PositionalOverrideType.NONE)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+    
+    public static PositionalOverrideType getPositionalOverrideType(BlockState block)
+    {
+        for (PositionalOverrideType type : PositionalOverrideType.values())
+        {
+            if (type.getOverride().mightHaveOverride(block))
+            {
+                return type;
+            }
+        }
+        return PositionalOverrideType.NONE;
+    }
+
+    /*
+    Computes positional shape overrides for a given section
+    
+    Stores the results in the returned short array as 2 packed bytes, the upper storing positive connectivity and the lower storing negative
+    The values are ordered using the SectionData ordering (x,z,y)
+
+    The short array will have a size of 16x16x6
+    */
+    public static short[] computePositionalOverrides(ServerLevel level, LevelChunkSection section, BlockPos sectionOrigin)
+    {
+        short[] overrides = new short[16*16*16];
+
+        MutableBlockPos pos = new MutableBlockPos();
+
+        LocalChunkAccess local = new LocalChunkAccess(level, new ChunkPos(sectionOrigin));
+
+        for (int index = 0; index < 16*16*16; index++)
+        {
+            int x = index & 15;
+            int z = (index >> 4) & 15;
+            int y = (index >> 8) & 15;
+
+            BlockState block = section.getBlockState(x, y, z);
+            pos.setWithOffset(sectionOrigin, x, y, z);
+
+            overrides[index] = getPositionalOverrideType(block).getOverride().positionalOverride(local, block, pos);
+        }
+
+        return overrides;
     }
 }

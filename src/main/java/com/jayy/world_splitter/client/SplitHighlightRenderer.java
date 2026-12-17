@@ -1,12 +1,14 @@
 package com.jayy.world_splitter.client;
 
+import static net.minecraft.core.Direction.AxisDirection.POSITIVE;
+
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import com.jayy.world_splitter.connectivity.Connectivity;
 import com.jayy.world_splitter.index.WSItems;
 import com.jayy.world_splitter.split.ChunkSplits;
-import com.jayy.world_splitter.split.Connectivity;
 import com.jayy.world_splitter.split.Split;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.PoseStack.Pose;
@@ -29,7 +31,7 @@ public class SplitHighlightRenderer
     private static BlockPos lastHighlightedTarget = null;
     private static boolean validSplitLocationHighlighted = false;
 
-    private static final float[][] line_positions = {
+    private static final float[][] LINE_POSITIONS = {
         {0,0,0},
         {T,0,T},
         {1-T,0,T},
@@ -48,14 +50,14 @@ public class SplitHighlightRenderer
         {1,0,0},
     };
 
-    private static final float[][] side_positions = {
+    private static final float[][] SIDE_POSITIONS = {
         {1,0,0},
         {1-T,0,T},
         {1-T,0,1-T},
         {1,0,1},
     };
 
-    private static final float[][] center_positions = {
+    private static final float[][] CENTER_POSITIONS = {
         {T,0,T},
         {1-T,0,T},
         {1-T,0,1-T},
@@ -89,9 +91,7 @@ public class SplitHighlightRenderer
             validSplitLocationHighlighted = Connectivity.areAdjacentHitboxesTouchingForSplit(event.getCamera().getEntity().level(),pos,splitFace);
         }
         
-        
-        
-        
+
         poseStack.pushPose();
         
         double x = pos.getX() - cameraPos.x;
@@ -99,13 +99,17 @@ public class SplitHighlightRenderer
         double z = pos.getZ() - cameraPos.z;
         poseStack.translate(x,y,z);
 
+        float hitOffset = (float)hit.getLocation().subtract(Vec3.atLowerCornerOf(hit.getBlockPos())).get(hitFace.getAxis());
+
+        float offset = hitFace.getAxisDirection()==POSITIVE ? 1.0f-hitOffset : hitOffset;
+
         if (splitFace == hitFace || splitFace == hitFace.getOpposite())
         {
-            alignToFace(poseStack, hitFace);
+            alignToFace(poseStack, hitFace,offset);
         }
         else
         {
-            alignToFaceAndDir(poseStack, hitFace, splitFace);
+            alignToFaceAndDir(poseStack, hitFace, splitFace,offset);
         }
         poseStack.translate(0,0.0011f, 0);
         
@@ -142,16 +146,16 @@ public class SplitHighlightRenderer
 
         if (splitFace == hitFace.getOpposite())
         {
-            drawHighlight(poseStack, quadBuffer, center_positions, r, g, b, a);
+            drawHighlight(poseStack, quadBuffer, CENTER_POSITIONS, r, g, b, a);
         }
         else if (splitFace != hitFace)
         {
-            drawHighlight(poseStack, quadBuffer, side_positions, r, g, b, a);
+            drawHighlight(poseStack, quadBuffer, SIDE_POSITIONS, r, g, b, a);
         }
 
 
         VertexConsumer lineBuffer = event.getMultiBufferSource().getBuffer(RenderType.lineStrip());
-        drawHighlight(poseStack, lineBuffer, line_positions, 1, 1, 1, 1);
+        drawHighlight(poseStack, lineBuffer, LINE_POSITIONS, 0.9f, 0.9f, 0.9f, 1);
 
         poseStack.popPose();
 
@@ -260,14 +264,15 @@ public class SplitHighlightRenderer
         }
     }
 
-    private static void alignToFace(PoseStack pose, Direction face)
+    private static void alignToFace(PoseStack pose, Direction face, float offset)
     {
         pose.translate(0.5f,0.5f,0.5f);
         pose.mulPose(face.getRotation());
         pose.translate(-0.5f, 0.5f, -0.5f);
+        pose.translate(0, -offset, 0);
     }
 
-    private static void alignToFaceAndDir(PoseStack pose, Direction face,Direction dir)
+    private static void alignToFaceAndDir(PoseStack pose, Direction face,Direction dir, float offset)
     {
         pose.translate(0.5f,0.5f,0.5f);
 
@@ -285,6 +290,7 @@ public class SplitHighlightRenderer
         pose.mulPose(R.getNormalizedRotation(new Quaternionf()));
 
         pose.translate(-0.5f, 0.5f, -0.5f);
+        pose.translate(0, -offset, 0);
     }
 
     private static Matrix3f basis(Vector3f u, Vector3f v)

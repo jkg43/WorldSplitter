@@ -1,5 +1,6 @@
 package com.jayy.world_splitter.split;
 
+import com.jayy.world_splitter.connectivity.Connectivity;
 import com.jayy.world_splitter.index.WSAttachments;
 import com.jayy.world_splitter.networking.SplitSyncPacket;
 
