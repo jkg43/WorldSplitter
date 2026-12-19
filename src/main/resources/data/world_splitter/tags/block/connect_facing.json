@@ -2,6 +2,7 @@
     "replace": false,
     "values": [
         "minecraft:piston",
-        "minecraft:sticky_piston"
+        "minecraft:sticky_piston",
+        "minecraft:cocoa"
     ]
 }
