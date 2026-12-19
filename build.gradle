@@ -109,6 +109,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_license            : mod_license,
             mod_version            : version,
             sable_version          : sable_version,
+            sable_version_range    : sable_version_range,
             description_text       : "Addon for Sable that makes disconnected blocks become physics objects"
     ]
     inputs.properties replaceProperties
