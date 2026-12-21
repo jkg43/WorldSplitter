@@ -3,14 +3,14 @@ package com.jayy.world_splitter.compat;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.loading.LoadingModList;
 
-public enum Mods
+public enum Mod
 {
     CREATE("create");
 
     private final String id;
     private final boolean loaded;
 
-    Mods(String mod_id)
+    Mod(String mod_id)
     {
         id = mod_id;
         loaded = LoadingModList.get().getModFileById(mod_id) != null;

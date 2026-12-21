@@ -1,4 +1,4 @@
-package com.jayy.world_splitter.compat.directional;
+package com.jayy.world_splitter.compat;
 
 import java.util.Optional;
 
@@ -11,11 +11,23 @@ import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import static net.minecraft.core.Direction.AxisDirection.POSITIVE;
 
-public class DirectionalBlockCompat
+public enum DirectionalBlockCompat
 {
-    private static final DirectionalBlockGetter[] mod_getters = {
-        new CreateDirectionalCompat()
-    };
+    CREATE(Mod.CREATE,new CreateDirectionalCompat());
+
+    private final Mod mod;
+    private final DirectionalBlockGetter getter;
+
+    private DirectionalBlockCompat(Mod mod, DirectionalBlockGetter getter)
+    {
+        this.mod = mod;
+        this.getter = getter;
+    }
+
+    public static interface DirectionalBlockGetter
+    {
+        public Optional<Direction> getFacing(BlockState block);
+    }
 
     public static Optional<Direction> getFacingDirection(BlockState block)
     {
@@ -32,12 +44,15 @@ public class DirectionalBlockCompat
             return Optional.of(block.getValue(HorizontalDirectionalBlock.FACING));
         }
         
-        for (DirectionalBlockGetter getter : mod_getters)
+        for (DirectionalBlockCompat compat : values())
         {
-            Optional<Direction> facing = getter.getFacing(block);
-            if (facing.isPresent())
+            if (compat.mod.isLoaded())
             {
-                return facing;
+                Optional<Direction> facing = compat.getter.getFacing(block);
+                if (facing.isPresent())
+                {
+                    return facing;
+                }
             }
         }
 

@@ -5,7 +5,8 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
 
-import com.jayy.world_splitter.compat.directional.DirectionalBlockCompat;
+import com.jayy.world_splitter.compat.ConnectivityCompat;
+import com.jayy.world_splitter.compat.DirectionalBlockCompat;
 import com.jayy.world_splitter.connectivity.positional_overrides.PositionalOverrideType;
 import com.jayy.world_splitter.index.WSTags;
 
@@ -79,6 +80,8 @@ public class Connectivity
             connectivity |= (byte)(0b00111111);
         }
 
+        connectivity |= ConnectivityCompat.getPositiveOverrides(block);
+
         return connectivity;
     }
 
@@ -106,6 +109,8 @@ public class Connectivity
         {
             connectivity |= BlockStateOverrides.sculkVeinNegOverride(block);
         }
+
+        connectivity |= ConnectivityCompat.getNegativeOverrides(block);
         
         return connectivity;
     }
