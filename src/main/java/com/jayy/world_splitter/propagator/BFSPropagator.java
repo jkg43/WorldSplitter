@@ -297,18 +297,6 @@ public class BFSPropagator
             
             propagationFrontiers = mergeFrontiers(propagationFrontiers,true);
 
-            int total_block_count = 0;
-            for (BFSFrontier frontier : propagationFrontiers)
-            {
-                total_block_count += frontier.numBlocks();
-            }
-
-            if (total_block_count > Config.MAX_BLOCKS_ASSEMBLED.getAsInt())
-            {
-                LOGGER.warn("Too many blocks reached during propagation, stopping");
-                break;
-            }
-
             numSteps++;
             if (numSteps > 10000)
             {
@@ -437,6 +425,14 @@ public class BFSPropagator
         if (blocks.size() == 0)
         {
             LOGGER.warn("Attempted to assemble a structure with no blocks");
+            return false;
+        }
+        if (blocks.size() > Config.MAX_BLOCKS_ASSEMBLED.getAsInt())
+        {
+            LOGGER.warn("Attempted to assemble a structure of size {} but the max is {}",
+                blocks.size(),
+                Config.MAX_BLOCKS_ASSEMBLED.getAsInt()
+            );
             return false;
         }
         if (totalMass.getValue() == 0.0)
